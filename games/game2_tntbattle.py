@@ -23,6 +23,9 @@ from base_game import BaseHeadlessGame, InputState
 PLAYER_SPEED   = 7          # px/tick
 PLAYER_SIZE    = 36
 PLAYER_HP      = 100
+MATCH_DURATION_SECS  = 90
+MATCH_DURATION_TICKS = MATCH_DURATION_SECS * 60
+
 CRATE_SIZE     = 32         # pickup crate
 THROWN_SIZE    = 24         # thrown crate
 THROW_POWER    = 15         # initial speed of thrown crate (px/tick)
@@ -328,6 +331,7 @@ class TnTBattleGame(BaseHeadlessGame):
         raw_teams = self.config.get("teams")
         self.teams = None
         self.player_team: dict = {}
+        self._ticks_remaining = MATCH_DURATION_TICKS
         self._winner_display = None
 
         if raw_teams and len(raw_teams) >= 2:
@@ -365,6 +369,7 @@ class TnTBattleGame(BaseHeadlessGame):
             return self.get_state()
 
         self.tick       += 1
+        self._ticks_remaining = max(0, self._ticks_remaining - 1)
         self.hit_events  = []
         W, H = self.ARENA_W, self.ARENA_H
         alive = [p for p in self.players.values() if not p.eliminated]
@@ -569,6 +574,45 @@ class TnTBattleGame(BaseHeadlessGame):
                     if winner else "Draw!"
                 )
                 self._end_game(winner=winner)
+
+        # Timeout check: when 1:30 runs out with players still alive, highest HP wins
+        if not self._over and self._ticks_remaining <= 0:
+            if self.teams:
+                team_hp = {}
+                for tid, team in self.teams.items():
+                    team_hp[tid] = sum(
+                        self.players[pid].hp for pid in team["member_ids"]
+                        if pid in self.players and not self.players[pid].eliminated
+                    )
+                best_hp = max(team_hp.values(), default=0)
+                winners = [tid for tid, hp in team_hp.items() if hp == best_hp]
+                if len(winners) == 1:
+                    wt = winners[0]
+                    names = " & ".join(
+                        self.config.get("names", {}).get(pid, pid)
+                        for pid in self.teams[wt]["member_ids"]
+                    )
+                    self._winner_display = f"{names} WIN! ({best_hp} HP)"
+                    self._end_game(winner=wt)
+                else:
+                    self._winner_display = f"Draw! ({best_hp} HP)"
+                    self._end_game(winner=None)
+            else:
+                alive_now = [p for p in self.players.values() if not p.eliminated]
+                if alive_now:
+                    best_hp = max(p.hp for p in alive_now)
+                    winners = [p for p in alive_now if p.hp == best_hp]
+                    if len(winners) == 1:
+                        wp = winners[0].player_id
+                        name = self.config.get("names", {}).get(wp, wp)
+                        self._winner_display = f"{name} WINS! ({best_hp} HP)"
+                        self._end_game(winner=wp)
+                    else:
+                        self._winner_display = f"Draw! ({best_hp} HP)"
+                        self._end_game(winner=None)
+                else:
+                    self._winner_display = "Draw!"
+                    self._end_game(winner=None)
 
         return self.get_state()
 
@@ -819,6 +863,9 @@ class TnTBattleGame(BaseHeadlessGame):
             "health_fruits":  [f.to_dict() for f in self.health_fruits],
             "hit_events":     self.hit_events,
             "weight":         self.weight.to_dict() if (self.weight and self.weight.active) else None,
+            "time_remaining": round(self._ticks_remaining / self.TICK_RATE, 2),
+            "duration_secs":  MATCH_DURATION_SECS,
+            "timer_display":  f"{int(max(0, -(-self._ticks_remaining // self.TICK_RATE))) // 60:02d}:{int(max(0, -(-self._ticks_remaining // self.TICK_RATE))) % 60:02d}",
             "game_over":      self._over,
             "winner":         self._winner,
             "winner_display": self._winner_display,

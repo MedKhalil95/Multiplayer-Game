@@ -131,8 +131,7 @@ function drawSkinCharacter(skinId, color, cx, bodyY, scale, opts){
   ctx.fillStyle = color || "#D93838";
   ctx.strokeStyle = "#1b1414";
   ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.roundRect(-11, -10, 22, 20, 7);
+  rr(-11, -10, 22, 20, 7);
   ctx.fill();
   ctx.stroke();
 
@@ -1772,86 +1771,354 @@ function renderCrashBash(s){
   }
 }
 
-function renderTntBattle(s){
-  const W=s.arena_w, H=s.arena_h;
-  ctx.fillStyle="#12122a"; ctx.fillRect(0,0,W,H);
-  ctx.strokeStyle="#c0c0c0"; ctx.lineWidth=3; ctx.strokeRect(8,8,W-16,H-16);
 
-  for(const c of s.pickup_crates||[]){
-    ctx.fillStyle="#a06428"; rr(c.x,c.y,c.size,c.size,4); ctx.fill();
-    ctx.strokeStyle="#8c5020"; ctx.lineWidth=1.5; rr(c.x,c.y,c.size,c.size,4); ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(c.x+c.size/2,c.y); ctx.lineTo(c.x+c.size/2,c.y+c.size);
-    ctx.moveTo(c.x,c.y+c.size/2); ctx.lineTo(c.x+c.size,c.y+c.size/2);
-    ctx.stroke();
-    const glow=Math.abs(Math.sin((S.lastState?.tick||0)*.05))*.28+.08;
-    ctx.beginPath(); ctx.arc(c.x+c.size/2,c.y+c.size/2,c.size/2+4,0,Math.PI*2);
-    ctx.fillStyle=`rgba(200,150,60,${glow})`; ctx.fill();
+// ═══════════════════════════════════════════════════════════ TNT BATTLE (JUNGLE BASH STYLE)
+function _tntDrawJungleArena(W, H){
+  // Outer jungle foliage base
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+  bgGrad.addColorStop(0, "#1f3d18");
+  bgGrad.addColorStop(0.2, "#2f5f1e");
+  bgGrad.addColorStop(1, "#264d16");
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Upper temple back wall
+  const wallGrad = ctx.createLinearGradient(0, 0, 0, 128);
+  wallGrad.addColorStop(0, "#4c544f");
+  wallGrad.addColorStop(1, "#6b736c");
+  ctx.fillStyle = wallGrad;
+  ctx.fillRect(0, 0, W, 124);
+
+  // Wall stone seams
+  ctx.strokeStyle = "rgba(25,30,26,0.45)";
+  ctx.lineWidth = 2;
+  for(let x = 0; x < W; x += 68){
+    ctx.strokeRect(x, 0, 68, 56);
+    ctx.strokeRect(x - 24, 56, 68, 68);
   }
 
-  for(const f of s.health_fruits||[]){
-    const pulse = Math.abs(Math.sin((S.lastState?.tick||0)*.07))*.3+.1;
-    ctx.beginPath(); ctx.arc(f.x+f.size/2, f.y+f.size/2, f.size/2+5, 0, Math.PI*2);
-    ctx.fillStyle=`rgba(80,200,100,${pulse})`; ctx.fill();
-    ctx.beginPath(); ctx.arc(f.x+f.size/2, f.y+f.size/2, f.size/2, 0, Math.PI*2);
-    ctx.fillStyle="#50C864"; ctx.fill();
-    ctx.strokeStyle="#2a8c3a"; ctx.lineWidth=2; ctx.stroke();
-    const lx=f.x+f.size/2, ly=f.y+2;
-    ctx.beginPath(); ctx.ellipse(lx+4, ly-2, 5, 3, Math.PI/4, 0, Math.PI*2);
-    ctx.fillStyle="#3db83d"; ctx.fill();
-    ctx.strokeStyle="#fff"; ctx.lineWidth=2;
+  // Central temple doorway & stone stairs (matching IMG_7038.jpeg)
+  const doorW = 112, doorX = W/2 - doorW/2;
+  ctx.fillStyle = "#181a19";
+  ctx.fillRect(doorX + 16, 0, doorW - 32, 72);
+  ctx.strokeStyle = "#8a918a";
+  ctx.lineWidth = 5;
+  ctx.strokeRect(doorX + 14, 0, doorW - 28, 72);
+  // Temple steps descending into grass
+  for(let i = 0; i < 5; i++){
+    const sy = 70 + i * 10;
+    const sw = doorW + i * 8;
+    ctx.fillStyle = i % 2 === 0 ? "#8e928c" : "#6f746f";
+    ctx.fillRect(W/2 - sw/2, sy, sw, 10);
+    ctx.strokeStyle = "rgba(0,0,0,0.35)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(W/2 - sw/2, sy, sw, 10);
+  }
+
+  // Lush green grassy bank surrounding the dirt pit
+  const grassGrad = ctx.createRadialGradient(W/2, H/2 + 20, 180, W/2, H/2 + 20, 480);
+  grassGrad.addColorStop(0, "#5ea829");
+  grassGrad.addColorStop(0.65, "#42851f");
+  grassGrad.addColorStop(1, "#2a5713");
+  ctx.fillStyle = grassGrad;
+  rr(18, 92, W - 36, H - 104, 48);
+  ctx.fill();
+
+  // Warm sandy dirt arena floor (matching Jungle Bash)
+  const padX = 68, padTop = 124, padBot = 46;
+  const dw = W - padX*2, dh = H - padTop - padBot;
+
+  // Darker shaded dirt border
+  ctx.fillStyle = "#6e4728";
+  rr(padX - 10, padTop - 8, dw + 20, dh + 16, 36);
+  ctx.fill();
+
+  // Main warm dirt fill
+  const dirtGrad = ctx.createRadialGradient(W/2, padTop + dh*0.54, 40, W/2, padTop + dh*0.5, dw*0.62);
+  dirtGrad.addColorStop(0, "#cb874c");
+  dirtGrad.addColorStop(0.55, "#b37039");
+  dirtGrad.addColorStop(1, "#855029");
+  ctx.fillStyle = dirtGrad;
+  rr(padX, padTop, dw, dh, 30);
+  ctx.fill();
+
+  // Sunlit patch inside the sandy arena
+  ctx.fillStyle = "rgba(255, 205, 130, 0.22)";
+  ctx.beginPath();
+  ctx.ellipse(W/2 - 20, padTop + dh*0.56, dw*0.36, dh*0.30, -0.06, 0, Math.PI*2);
+  ctx.fill();
+
+  // Jagged grass tufts overlapping the dirt pit rim
+  ctx.fillStyle = "#5aa428";
+  for(let i = 0; i < 16; i++){
+    const tx = padX + 22 + i * ((dw - 44) / 15);
     ctx.beginPath();
-    ctx.moveTo(f.x+f.size/2, f.y+4); ctx.lineTo(f.x+f.size/2, f.y+f.size-4);
-    ctx.moveTo(f.x+4, f.y+f.size/2); ctx.lineTo(f.x+f.size-4, f.y+f.size/2);
+    ctx.moveTo(tx - 10, padTop - 4);
+    ctx.lineTo(tx, padTop + 10);
+    ctx.lineTo(tx + 10, padTop - 4);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(tx - 10, padTop + dh + 4);
+    ctx.lineTo(tx, padTop + dh - 10);
+    ctx.lineTo(tx + 10, padTop + dh + 4);
+    ctx.fill();
+  }
+
+  // Carved Aztec/Mayan stone ruin blocks on right & left edges
+  const drawRuinBlock = (bx, by, bw, bh) => {
+    ctx.fillStyle = "#5d625e";
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.fillStyle = "#878d86";
+    ctx.fillRect(bx, by, bw, 8);
+    ctx.strokeStyle = "#2b302b";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx, by, bw, bh);
+    ctx.strokeStyle = "#3f4440";
+    ctx.strokeRect(bx + 7, by + 11, bw - 14, bh - 18);
+  };
+  drawRuinBlock(8, 136, 48, 48);
+  drawRuinBlock(W - 58, 132, 50, 50);
+  drawRuinBlock(W - 56, 192, 46, 46);
+  drawRuinBlock(W - 122, H - 52, 62, 42);
+  drawRuinBlock(18, H - 46, 52, 36);
+
+  // Tropical pinkish-red & green ferns around perimeter
+  const drawFern = (fx, fy, ang, len, col) => {
+    ctx.save();
+    ctx.translate(fx, fy);
+    ctx.rotate(ang);
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(len*0.45, -len*0.26, len, 0);
+    ctx.quadraticCurveTo(len*0.45, len*0.26, 0, 0);
+    ctx.fill();
+    ctx.restore();
+  };
+  drawFern(46, 118, -0.6, 42, "#9c4b5d");
+  drawFern(54, 120, -1.2, 36, "#b56173");
+  drawFern(W - 60, 122, -2.5, 44, "#9c4b5d");
+  drawFern(W - 66, 118, -1.9, 36, "#58a836");
+  drawFern(28, H - 30, -0.5, 44, "#54aa32");
+  drawFern(W - 34, H - 28, -2.6, 46, "#62b93e");
+
+  // Subtle rounded inner boundary so players clearly feel the playable wall
+  ctx.strokeStyle = "rgba(62, 38, 18, 0.45)";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(8, 8, W - 16, H - 16);
+}
+
+function _tntDrawCrate(x, y, sz, rotDeg){
+  ctx.save();
+  ctx.translate(x + sz/2, y + sz/2);
+  if(rotDeg) ctx.rotate(rotDeg * Math.PI / 180);
+  const hs = sz / 2;
+
+  // 3D crimson TNT base
+  ctx.fillStyle = "#8a1515";
+  rr(-hs, -hs + 2, sz, sz - 1, 4);
+  ctx.fill();
+
+  // Bright red front face
+  const cg = ctx.createLinearGradient(0, -hs, 0, hs);
+  cg.addColorStop(0, "#eb362a");
+  cg.addColorStop(1, "#b81d18");
+  ctx.fillStyle = cg;
+  rr(-hs, -hs, sz, sz - 3, 4);
+  ctx.fill();
+
+  // Dark wood border & cross slats
+  ctx.strokeStyle = "#4d0b0b";
+  ctx.lineWidth = 2;
+  rr(-hs + 1, -hs + 1, sz - 2, sz - 5, 3);
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(255,210,120,0.5)";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(-hs + 5, -hs + 5, sz - 10, sz - 13);
+
+  // Bold yellow 'TNT' text (matches iconic Crash Bash crate)
+  ctx.font = `900 ${Math.max(8, Math.round(sz * 0.34))}px 'Arial Black', Impact, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = "#360707";
+  ctx.strokeText("TNT", 0, -1);
+  ctx.fillStyle = "#ffe042";
+  ctx.fillText("TNT", 0, -1);
+
+  ctx.restore();
+}
+
+function _tntDrawWumpa(x, y, sz, tick){
+  const cx = x + sz/2, cy = y + sz/2;
+  const bob = Math.sin(tick * 0.08 + x * 0.05) * 2;
+  // Soft shadow
+  ctx.fillStyle = "rgba(0,0,0,0.28)";
+  ctx.beginPath();
+  ctx.ellipse(cx, y + sz + 1, sz*0.42, sz*0.18, 0, 0, Math.PI*2);
+  ctx.fill();
+
+  // Wumpa fruit body
+  const fg = ctx.createRadialGradient(cx - 3, cy - 3 + bob, 2, cx, cy + bob, sz*0.52);
+  fg.addColorStop(0, "#ffe44d");
+  fg.addColorStop(0.45, "#ff7b1c");
+  fg.addColorStop(1, "#c92519");
+  ctx.fillStyle = fg;
+  ctx.beginPath();
+  ctx.arc(cx, cy + bob, sz * 0.48, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#5c1708";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Green leaf on top
+  ctx.fillStyle = "#3db83d";
+  ctx.beginPath();
+  ctx.ellipse(cx + 3, cy - sz*0.45 + bob, 5, 3, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function _tntDrawHudTop(s, W){
+  // Top-center orange outlined timer (matching IMG_7038.jpeg)
+  const timerStr = s.timer_display || "01:30";
+  const urgent = (s.time_remaining !== undefined ? s.time_remaining : 90) <= 10;
+  ctx.save();
+  ctx.font = "900 34px 'Arial Black', Impact, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = "#3a1400";
+  ctx.strokeText(timerStr, W/2, 34);
+  ctx.fillStyle = urgent && Math.floor((s.tick || 0) / 12) % 2 === 0 ? "#ff3b30" : "#ff8b14";
+  ctx.fillText(timerStr, W/2, 34);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "#ffd95a";
+  ctx.strokeText(timerStr, W/2, 34);
+  ctx.restore();
+
+  // Corner portrait badges with green/red HP bar and '+' icon
+  const players = Object.values(s.players || {}).sort((a, b) => (a.number || 1) - (b.number || 1));
+  const slots = [
+    { x: 90,  y: 34 },
+    { x: 224, y: 34 },
+    { x: W - 224, y: 34 },
+    { x: W - 90,  y: 34 },
+  ];
+
+  players.forEach((p, i) => {
+    const pos = slots[i] || slots[0];
+    const hpFrac = Math.max(0, Math.min(1, (p.hp || 0) / (p.max_hp || 100)));
+    ctx.save();
+    ctx.globalAlpha = p.eliminated ? 0.38 : 1;
+
+    // Mini portrait disc
+    ctx.fillStyle = p.color || "#888";
+    ctx.strokeStyle = "#1b1414";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y - 6, 15, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
+
+    const nm = (typeof playerName === "function" ? playerName(p) : (p.name || `P${p.number}`)).slice(0, 2).toUpperCase();
+    ctx.font = "900 11px Arial Black, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#fff";
+    ctx.strokeStyle = "#000";
+    ctx.lineWidth = 2;
+    ctx.strokeText(nm, pos.x, pos.y - 6);
+    ctx.fillText(nm, pos.x, pos.y - 6);
+
+    // HP Bar matching IMG_7038.jpeg (red empty, bright green filled, '+' cross on left)
+    const bw = 78, bh = 11, bx = pos.x - bw/2 + 6, by = pos.y + 15;
+    ctx.fillStyle = "#7a1414";
+    rr(bx, by, bw, bh, 3);
+    ctx.fill();
+    if(hpFrac > 0){
+      ctx.fillStyle = "#52d12c";
+      rr(bx, by, bw * hpFrac, bh, 3);
+      ctx.fill();
+    }
+    ctx.strokeStyle = "#d9f5c6";
+    ctx.lineWidth = 1.5;
+    rr(bx, by, bw, bh, 3);
+    ctx.stroke();
+
+    // Cute green '+' cross badge on the left edge of the HP bar
+    const px = bx - 8, py = by + bh/2;
+    ctx.fillStyle = "#b8f28a";
+    ctx.strokeStyle = "#1d3d0d";
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(px - 2.5, py - 6.5, 5, 13);
+    ctx.fillRect(px - 6.5, py - 2.5, 13, 5);
+    ctx.restore();
+  });
+}
+
+function renderTntBattle(s){
+  const W=s.arena_w, H=s.arena_h;
+  const tick = S.lastState?.tick || s.tick || 0;
+
+  // 1. Crash Bash Jungle Bash sandy arena & temple border
+  _tntDrawJungleArena(W, H);
+
+  // 2. Pickup TNT crates with shadows
+  for(const c of s.pickup_crates||[]){
+    ctx.fillStyle = "rgba(0,0,0,0.32)";
+    ctx.beginPath();
+    ctx.ellipse(c.x + c.size/2, c.y + c.size - 1, c.size*0.52, c.size*0.2, 0, 0, Math.PI*2);
+    ctx.fill();
+    _tntDrawCrate(c.x, c.y, c.size, 0);
+    const glow = Math.abs(Math.sin(tick * 0.06)) * 0.22 + 0.05;
+    ctx.beginPath(); ctx.arc(c.x+c.size/2, c.y+c.size/2, c.size/2 + 4, 0, Math.PI*2);
+    ctx.fillStyle = `rgba(255,140,40,${glow})`; ctx.fill();
+  }
+
+  // 3. Health fruits styled as Wumpa fruit
+  for(const f of s.health_fruits||[]){
+    const pulse = Math.abs(Math.sin(tick * 0.07)) * 0.22 + 0.08;
+    ctx.beginPath(); ctx.arc(f.x+f.size/2, f.y+f.size/2, f.size/2+5, 0, Math.PI*2);
+    ctx.fillStyle = `rgba(255,210,70,${pulse})`; ctx.fill();
+    _tntDrawWumpa(f.x, f.y, f.size, tick);
   }
 
   // ── 500 lbs weight (arena pickup) ──────────────────────────────────
   if(s.weight){
     const wt = s.weight;
-    const tick = S.lastState?.tick || 0;
     const wx = wt.x, wy = wt.y, ws = wt.size;
     const wcx = wx + ws/2, wcy = wy + ws/2;
-
-    // Danger-red pulsing aura on the ground
     const pulse = Math.abs(Math.sin(tick * 0.06)) * 0.35 + 0.15;
     const grad = ctx.createRadialGradient(wcx, wcy, 0, wcx, wcy, ws);
     grad.addColorStop(0, `rgba(255,60,60,${pulse})`);
     grad.addColorStop(1, "rgba(255,60,60,0)");
     ctx.beginPath(); ctx.arc(wcx, wcy, ws, 0, Math.PI*2);
     ctx.fillStyle = grad; ctx.fill();
-
-    // Weight image
     if(_weightImg.complete && _weightImg.naturalWidth){
       ctx.drawImage(_weightImg, wx, wy, ws, ws);
     } else {
-      // Fallback: simple grey rect until image loads
       ctx.fillStyle="#666"; ctx.fillRect(wx, wy, ws, ws);
     }
-
-    // Warning exclamation above it
     const bounce = Math.sin(tick * 0.1) * 3;
     ctx.font = "bold 14px sans-serif";
     ctx.textAlign = "center"; ctx.textBaseline = "bottom";
     ctx.fillText("⚠️", wcx, wy - 6 + bounce);
   }
 
+  // 4. Thrown spinning TNT crates
   for(const tc of s.thrown_crates||[]){
-    ctx.save();
-    ctx.translate(tc.x+tc.size/2, tc.y+tc.size/2);
-    ctx.rotate(tc.rotation*Math.PI/180);
-    ctx.fillStyle="#b47832"; rr(-tc.size/2,-tc.size/2,tc.size,tc.size,3); ctx.fill();
-    ctx.strokeStyle="#8c5020"; ctx.lineWidth=1.5; rr(-tc.size/2,-tc.size/2,tc.size,tc.size,3); ctx.stroke();
-    ctx.restore();
+    _tntDrawCrate(tc.x, tc.y, tc.size, tc.rotation || 0);
   }
 
+  // 5. Explosions
   for(const ex of s.explosions||[]){
     const r = ex.radius*(1-ex.frac);
     if(r<=0) continue;
     for(let i=2;i>=0;i--){
       const gr=r+i*10;
       const grd=ctx.createRadialGradient(ex.x,ex.y,0,ex.x,ex.y,gr);
-      grd.addColorStop(0,`rgba(255,200,50,${ex.frac/(i+1)})`);
+      grd.addColorStop(0,`rgba(255,220,70,${ex.frac/(i+1)})`);
       grd.addColorStop(.5,`rgba(255,100,20,${ex.frac/(i+2)})`);
       grd.addColorStop(1,"rgba(200,50,0,0)");
       ctx.beginPath(); ctx.arc(ex.x,ex.y,gr,0,Math.PI*2);
@@ -1859,82 +2126,90 @@ function renderTntBattle(s){
     }
   }
 
-  for(const[pid,p] of Object.entries(s.players)){
-    ctx.globalAlpha=p.eliminated?.18:1;
+  // 6. Players (depth-sorted by y so overlapping characters stack nicely)
+  const entries = Object.entries(s.players || {}).sort((a,b)=>a[1].y - b[1].y);
+  for(const[pid,p] of entries){
+    const jumpZ = p.jump_z || 0;
+    const liftY = jumpZ;
+    const drawY = p.y + liftY;
 
-    // ── Jump visual: shadow on ground + player lifted upward ──────────
-    const jumpZ = p.jump_z || 0;  // negative = in air (height above ground), 0 = on ground
-    // jumpZ is negative when airborne; canvas Y is flipped so we ADD jumpZ to move player up
-    const liftY = jumpZ; // already negative = draws higher on canvas
-
-    if(p.is_jumping && !p.eliminated){
-      // Shadow on ground (shrinks and fades as player goes higher)
+    // Ground shadow under every living player
+    if(!p.eliminated){
       const heightFrac = Math.min(1, Math.abs(liftY) / 60);
-      const shadowRx = (p.size / 2) * (1 - heightFrac * 0.55);
-      const shadowA  = 0.35 * (1 - heightFrac * 0.7);
+      const shadowRx = (p.size / 2) * (1 - heightFrac * 0.45);
+      const shadowA  = 0.34 * (1 - heightFrac * 0.55);
       ctx.save();
       ctx.globalAlpha = shadowA;
       ctx.beginPath();
-      ctx.ellipse(p.x + p.size/2, p.y + p.size - 2, shadowRx, shadowRx * 0.38, 0, 0, Math.PI*2);
-      ctx.fillStyle = "rgba(0,0,0,1)";
+      ctx.ellipse(p.x + p.size/2, p.y + p.size - 2, shadowRx, shadowRx * 0.36, 0, 0, Math.PI*2);
+      ctx.fillStyle = "#000";
       ctx.fill();
       ctx.restore();
     }
 
-    // Draw player at lifted position
-    const drawY = p.y + liftY;
-    ctx.globalAlpha=p.eliminated?.18:1;
+    ctx.globalAlpha = p.eliminated ? 0.18 : 1;
     if(p.skin && p.skin !== "classic"){
-      drawSkinCharacter(p.skin, p.color, p.x + p.size/2, drawY + p.size - 8, 0.92, {
-        tick: S.lastState?.tick || 0, facing: "right", stunned: p.stunned, showSpring: false,
+      drawSkinCharacter(p.skin, p.color, p.x + p.size/2, drawY + p.size - 8, 0.96, {
+        tick, facing: "right", stunned: p.stunned, showSpring: false,
       });
     } else {
       ctx.fillStyle=p.color; rr(p.x, drawY, p.size, p.size, 6); ctx.fill();
     }
-    if(pid===S.playerId){
+
+    if(pid===S.playerId && (!p.skin || p.skin === "classic")){
       ctx.strokeStyle="#fff"; ctx.lineWidth=2.5; rr(p.x, drawY, p.size, p.size, 6); ctx.stroke();
+    } else if(pid===S.playerId && !p.eliminated){
+      // Crisp white ring beneath your own character so you stand out cleanly
+      ctx.save();
+      ctx.strokeStyle = "rgba(255,255,255,0.85)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(p.x + p.size/2, p.y + p.size - 2, p.size*0.54, p.size*0.2, 0, 0, Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
     }
-    // Team mode: draw a glowing aura around teammates (not self, not enemies)
+
+    // Team mode: glowing aura around teammates
     if(s.team_mode && s.player_team && pid !== S.playerId){
-      const myTeam   = s.player_team[S.playerId];
+      const myTeam    = s.player_team[S.playerId];
       const theirTeam = s.player_team[pid];
       if(myTeam && myTeam === theirTeam && !p.eliminated){
         ctx.save();
         ctx.strokeStyle = "#50ff90";
         ctx.lineWidth   = 2.5;
-        ctx.globalAlpha = 0.55;
-        rr(p.x-3, p.y-3, p.size+6, p.size+6, 9);
+        ctx.globalAlpha = 0.65;
+        ctx.beginPath();
+        ctx.ellipse(p.x + p.size/2, p.y + p.size - 2, p.size*0.62, p.size*0.24, 0, 0, Math.PI*2);
         ctx.stroke();
         ctx.restore();
       }
     }
+
     if(!p.eliminated){
       const hpW=p.size*(p.hp/p.max_hp);
-      const hpc=p.hp>60?"#3db83d":p.hp>25?"#d4b43c":"#d43c3c";
-      ctx.fillStyle="#333"; ctx.fillRect(p.x, drawY-10, p.size, 6);
-      ctx.fillStyle=hpc;    ctx.fillRect(p.x, drawY-10, hpW, 6);
-      if(p.held_crate){ ctx.fillStyle="#a06428"; ctx.fillRect(p.x+p.size/2-8, drawY-24, 16, 14); }
+      const hpc=p.hp>60?"#52d12c":p.hp>25?"#f2c94c":"#eb362a";
+      ctx.fillStyle="#5e1111"; ctx.fillRect(p.x, drawY-10, p.size, 6);
+      ctx.fillStyle=hpc;       ctx.fillRect(p.x, drawY-10, hpW, 6);
+      ctx.strokeStyle="#1b1414"; ctx.lineWidth=1; ctx.strokeRect(p.x, drawY-10, p.size, 6);
+
+      // Held crimson TNT crate raised overhead!
+      if(p.held_crate){ _tntDrawCrate(p.x + p.size/2 - 10, drawY - 30, 20, 0); }
       if(!p.held_crate && p.melee_ready){
         ctx.font="11px sans-serif"; ctx.textAlign="center";
-        ctx.globalAlpha=0.75;
+        ctx.globalAlpha=0.8;
         ctx.fillText("👊", p.x+p.size/2, drawY-26);
         ctx.globalAlpha=1;
       }
 
       // ── 500 lbs weight above head ──────────────────────────────
       if(p.has_weight){
-        const HOLD  = 600;  // must match server WEIGHT_HOLD_TICKS
+        const HOLD  = 600;
         const timer = p.weight_timer || 0;
-        const frac  = timer / HOLD;        // 1.0 → just picked up, 0.0 → about to die
-        const tick  = S.lastState?.tick || 0;
-
-        // Weight descends from 80px above head down to 4px above head
+        const frac  = timer / HOLD;
         const maxDrop = 76;
-        const dropY   = drawY - 16 - maxDrop * (1 - frac);   // starts high, comes down
+        const dropY   = drawY - 16 - maxDrop * (1 - frac);
         const pcx     = p.x + p.size / 2;
-        const ws      = 32;   // weight sprite size when above head
-
-        // Shadow on player grows as weight descends
+        const ws      = 32;
         const shadowR  = 14 + (1 - frac) * 10;
         const shadowA  = 0.15 + (1 - frac) * 0.35;
         ctx.save();
@@ -1943,8 +2218,6 @@ function renderTntBattle(s){
         ctx.fillStyle = `rgba(0,0,0,${shadowA})`;
         ctx.fill();
         ctx.restore();
-
-        // Danger chain / rope connecting weight to player
         ctx.save();
         ctx.setLineDash([3, 4]);
         ctx.strokeStyle = `rgba(255,80,80,${0.3 + (1-frac)*0.5})`;
@@ -1955,14 +2228,9 @@ function renderTntBattle(s){
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.restore();
-
-        // Weight sprite above head
         ctx.save();
-        // Urgent shake when < 20% time remaining
         let shakeX = 0;
-        if(frac < 0.2){
-          shakeX = (Math.random()-0.5) * (1 - frac/0.2) * 5;
-        }
+        if(frac < 0.2){ shakeX = (Math.random()-0.5) * (1 - frac/0.2) * 5; }
         if(_weightImg.complete && _weightImg.naturalWidth){
           ctx.drawImage(_weightImg, pcx - ws/2 + shakeX, dropY, ws, ws);
         } else {
@@ -1970,28 +2238,20 @@ function renderTntBattle(s){
           ctx.fillRect(pcx - ws/2 + shakeX, dropY, ws, ws);
         }
         ctx.restore();
-
-        // Countdown ring around player
         const arcFrac = timer / HOLD;
         const startA  = -Math.PI / 2;
         const endA    = startA + Math.PI * 2 * arcFrac;
         const ringR   = p.size / 2 + 7;
-        // background ring
         ctx.save();
         ctx.beginPath();
         ctx.arc(pcx, drawY + p.size/2, ringR, 0, Math.PI*2);
         ctx.strokeStyle = "rgba(80,80,80,0.5)";
         ctx.lineWidth = 3; ctx.stroke();
-        // foreground ring (colour shifts red as time runs out)
-        const r = Math.round(255);
-        const g = Math.round(200 * frac);
         ctx.beginPath();
         ctx.arc(pcx, drawY + p.size/2, ringR, startA, endA);
-        ctx.strokeStyle = `rgb(${r},${g},0)`;
+        ctx.strokeStyle = `rgb(255,${Math.round(200 * frac)},0)`;
         ctx.lineWidth = 3; ctx.stroke();
         ctx.restore();
-
-        // Seconds remaining label
         const secsLeft = Math.ceil(timer / 60);
         ctx.save();
         ctx.font = `bold 11px sans-serif`;
@@ -2002,7 +2262,6 @@ function renderTntBattle(s){
       }
     }
     ctx.globalAlpha=1;
-    // Pass drawY offset so label renders at the lifted position
     drawPlayerLabel(p, drawY);
   }
 
@@ -2011,6 +2270,9 @@ function renderTntBattle(s){
     ctx.font="bold 20px sans-serif"; ctx.textAlign="center";
     ctx.fillText("💥",ev.x, ev.y-8);
   }
+
+  // 7. Top Crash Bash HUD (timer + portraits + green/red HP bars)
+  _tntDrawHudTop(s, W);
 }
 
 function updateHud(s){
@@ -2961,8 +3223,7 @@ function _ppDrawCharacter_legacy_unused(p, t){
   ctx.fillStyle = col;
   ctx.strokeStyle = "#1b1414";
   ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.roundRect(-11, -10, 22, 20, 7);
+  rr(-11, -10, 22, 20, 7);
   ctx.fill();
   ctx.stroke();
 
@@ -3111,8 +3372,7 @@ function _ppDrawHudTop(s, W){
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "rgba(0,0,0,0.55)";
-    ctx.beginPath();
-    ctx.roundRect(W/2 - 96, 68, 192, 20, 10);
+    rr(W/2 - 96, 68, 192, 20, 10);
     ctx.fill();
     ctx.fillStyle = "#ff6b6b";
     ctx.fillText(`Team A: ${scA}`, W/2 - 48, 78);
@@ -3135,8 +3395,10 @@ function renderPogoPainter(s){
 
   ctx.save();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  const scaleX = canvas.width / W;
-  const scaleY = canvas.height / H;
+  const cw = canvas.width || W;
+  const ch = canvas.height || H;
+  const scaleX = cw / W;
+  const scaleY = ch / H;
   ctx.scale(scaleX, scaleY);
 
   // 1. Background jungle temple & carved border

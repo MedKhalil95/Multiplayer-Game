@@ -31,6 +31,17 @@ app = FastAPI(title="MultiGame Server", version="2.0")
 app.add_middleware(CORSMiddleware,
                    allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
+
+@app.middleware("http")
+async def _no_cache_static_and_index(request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    return response
+
 STATIC_DIR = Path(__file__).parent / "static"
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -788,7 +799,7 @@ def stream(room_id: str):
 @app.get("/")
 def index():
     p = STATIC_DIR / "index.html"
-    return FileResponse(str(p)) if p.exists() else HTMLResponse(
+    return FileResponse(str(p), headers={"Cache-Control": "no-cache, no-store, must-revalidate"}) if p.exists() else HTMLResponse(
         "<h2>Place static/index.html next to server.py</h2>")
 
 
