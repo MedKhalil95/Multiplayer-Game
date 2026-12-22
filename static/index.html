@@ -881,6 +881,23 @@ hr{border:none;border-top:1px solid var(--border);width:100%;margin:18px 0}
   padding: 0;
 }
 .online-ctrl-link:hover { color: #9c94ff; }
+
+/* ── Flexible Player Skin Picker ── */
+.skin-picker { display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; }
+.skin-chip {
+  background:var(--surf2, #181828); border:2px solid var(--border);
+  border-radius:10px; padding:6px 10px; font-size:.78rem; font-weight:600;
+  color:var(--text); cursor:pointer; transition:.15s; user-select:none;
+}
+.skin-chip:hover { border-color:var(--acc); transform:translateY(-1px); }
+.skin-chip.sel { border-color:var(--acc); background:#252544; color:#fff; }
+.lpr-skins { display:flex; gap:4px; flex-wrap:wrap; margin-top:5px; }
+.lpr-skin-btn {
+  background:#151526; border:1.5px solid var(--border); border-radius:7px;
+  padding:2px 6px; font-size:.72rem; color:var(--muted); cursor:pointer;
+}
+.lpr-skin-btn.sel { border-color:var(--acc); color:#fff; background:#262647; }
+
 </style>
 </head>
 <body>
@@ -1073,6 +1090,11 @@ hr{border:none;border-top:1px solid var(--border);width:100%;margin:18px 0}
       <h3>TNT Battle</h3>
       <p>Throw crates at enemies. 100 HP. Explosive chaos.</p>
     </div>
+    <div class="game-card" data-type="pogo_painter" onclick="selectGame('pogo_painter',this)">
+      <div class="icon">🎨</div>
+      <h3>Pogo Painter</h3>
+      <p>Paint 64 squares, stab ! crates &amp; arrows. 1:30 timer.</p>
+    </div>
   </div>
 
   <div class="tabs">
@@ -1182,7 +1204,7 @@ hr{border:none;border-top:1px solid var(--border);width:100%;margin:18px 0}
   <div class="subtitle">Everyone on the same screen</div>
 
   <!-- Game type selector -->
-  <div class="game-cards" style="max-width:520px">
+  <div class="game-cards" style="max-width:680px">
     <div class="game-card sel" data-type="crash_bash" onclick="localSelectGame('crash_bash',this)">
       <div class="icon">⚽</div>
       <h3>Crash Bash</h3>
@@ -1192,6 +1214,11 @@ hr{border:none;border-top:1px solid var(--border);width:100%;margin:18px 0}
       <div class="icon">💥</div>
       <h3>TNT Battle</h3>
       <p>Throw crates · 100 HP · Explosive chaos</p>
+    </div>
+    <div class="game-card" data-type="pogo_painter" onclick="localSelectGame('pogo_painter',this)">
+      <div class="icon">🎨</div>
+      <h3>Pogo Painter</h3>
+      <p>Paint 64 squares · ! crates &amp; arrows · 1:30</p>
     </div>
   </div>
 

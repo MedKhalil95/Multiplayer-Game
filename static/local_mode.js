@@ -44,7 +44,7 @@ const LocalMode = (() => {
    * @param {boolean}  teamMode     true = 2v2 teams (only valid when total players = 4)
    */
   async function start(gameType, humanCount, botCount, difficulty,
-                       playerNames, playerColors, teamMode) {
+                       playerNames, playerColors, teamMode, playerSkins) {
     stop();
     _active = true;
 
@@ -56,6 +56,8 @@ const LocalMode = (() => {
     const DEFAULT_COLORS = ["#DC5050", "#5050DC", "#50C864", "#DCDC50"];
     const names  = playerNames  || Array.from({length: humanCount}, (_, i) => `Player ${i + 1}`);
     const colors = playerColors || DEFAULT_COLORS.slice(0, humanCount);
+    const DEFAULT_SKINS = ["bandicoot", "doctor", "koala", "dino"];
+    const skins  = playerSkins  || Array.from({length: humanCount}, (_, i) => DEFAULT_SKINS[i % DEFAULT_SKINS.length]);
 
     // Build player IDs: slot 0 is the "host" (existing S.playerId),
     // slots 1..humanCount-1 are dedicated local IDs.
@@ -77,6 +79,7 @@ const LocalMode = (() => {
           game_type:      gameType,
           player_name:    names[0],
           player_color:   colors[0],
+          player_skin:    skins[0],
           total_slots:    totalSlots,
           bot_slots:      botCount,
           bot_difficulty: difficulty,
@@ -113,6 +116,7 @@ const LocalMode = (() => {
             player_id:    pid,
             player_name:  names[i],
             player_color: colors[i],
+            player_skin:  skins[i],
           }),
         });
       } catch (e) {

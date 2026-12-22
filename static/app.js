@@ -69,6 +69,129 @@ localStorage.setItem("pid", S.playerId);
 function rndId(){ return Math.random().toString(36).slice(2,10); }
 
 // ═══════════════════════════════════════════════════════════ COLOR PICKER
+
+// ── Flexible Player Skin Registry (easy to extend with new skins) ────
+const PLAYER_SKINS = [
+  { id: "bandicoot", label: "🦊 Bandicoot", head: "#e87b35" },
+  { id: "doctor",    label: "🧪 Doctor N",  head: "#f2dc5d" },
+  { id: "koala",     label: "🐨 Koala",     head: "#8d9296" },
+  { id: "dino",      label: "🐊 Dino",      head: "#c47a44" },
+  { id: "classic",   label: "⬛ Classic",   head: "#cccccc" },
+];
+const LOCAL_DEFAULT_SKINS = ["bandicoot", "doctor", "koala", "dino"];
+
+function getSelectedSkin(){
+  return localStorage.getItem("playerSkin") || "bandicoot";
+}
+
+function initSkinPicker(containerId){
+  const el = document.getElementById(containerId);
+  if(!el) return;
+  const current = getSelectedSkin();
+  el.innerHTML = PLAYER_SKINS.map(sk =>
+    `<button type="button" class="skin-chip${sk.id === current ? " sel" : ""}"
+             onclick="selectSkin('${sk.id}')">${sk.label}</button>`
+  ).join("");
+}
+
+function selectSkin(skinId){
+  localStorage.setItem("playerSkin", skinId);
+  S.selectedSkin = skinId;
+  initSkinPicker("createSkinPicker");
+  initSkinPicker("joinSkinPicker");
+}
+
+/**
+ * Shared flexible character renderer usable across Pogo Painter, TNT Battle,
+ * and Crash Bash. Add new skins by adding an entry in PLAYER_SKINS and a branch here.
+ */
+function drawSkinCharacter(skinId, color, cx, bodyY, scale, opts){
+  opts = opts || {};
+  const t = opts.tick || 0;
+  const flip = opts.facing === "left" ? -1 : 1;
+  const stunned = !!opts.stunned;
+  const isStabbing = !!opts.isStabbing;
+  const showSpring = !!opts.showSpring;
+
+  ctx.save();
+  ctx.translate(cx, bodyY);
+  if(stunned) ctx.rotate(Math.sin(t * 0.5) * 0.22);
+  ctx.scale(flip * scale, scale);
+
+  if(showSpring){
+    ctx.strokeStyle = "#222";
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(0, 8); ctx.lineTo(0, 18); ctx.stroke();
+    ctx.strokeStyle = isStabbing ? "#fff275" : "#dce2e6";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(0, 8); ctx.lineTo(0, 18); ctx.stroke();
+  }
+
+  // Torso tinted with player's color
+  ctx.fillStyle = color || "#D93838";
+  ctx.strokeStyle = "#1b1414";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.roundRect(-11, -10, 22, 20, 7);
+  ctx.fill();
+  ctx.stroke();
+
+  const meta = PLAYER_SKINS.find(s => s.id === skinId) || PLAYER_SKINS[0];
+  // Head
+  ctx.fillStyle = skinId === "classic" ? (color || "#ccc") : meta.head;
+  ctx.beginPath();
+  ctx.arc(0, -16, 11.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  if(skinId === "bandicoot"){
+    ctx.fillStyle = "#e87b35";
+    ctx.beginPath();
+    ctx.moveTo(-7, -25); ctx.lineTo(-10, -34); ctx.lineTo(-1, -27);
+    ctx.moveTo(2, -26);  ctx.lineTo(8, -35);   ctx.lineTo(9, -24);
+    ctx.fill(); ctx.stroke();
+  } else if(skinId === "doctor"){
+    ctx.fillStyle = "#f2dc5d";
+    ctx.fillRect(-9, -31, 18, 12);
+    ctx.strokeRect(-9, -31, 18, 12);
+    ctx.fillStyle = "#1b1414";
+    ctx.font = "900 9px Arial Black, sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("N", 0, -25);
+  } else if(skinId === "koala"){
+    ctx.fillStyle = "#7b8085";
+    ctx.beginPath();
+    ctx.arc(-10, -24, 5, 0, Math.PI * 2);
+    ctx.arc(10, -24, 5, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+  } else if(skinId === "dino"){
+    ctx.fillStyle = "#e5a38d";
+    ctx.beginPath();
+    ctx.ellipse(9, -14, 7, 5, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+  }
+
+  // Eyes
+  ctx.fillStyle = "#fff";
+  ctx.beginPath(); ctx.arc(4, -17, 3.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#111";
+  ctx.beginPath(); ctx.arc(5.2, -17, 1.5, 0, Math.PI * 2); ctx.fill();
+
+  if(isStabbing){
+    ctx.strokeStyle = "rgba(255,245,120,0.85)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(0, 18, 18, 8, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  if(stunned){
+    for(let i = 0; i < 3; i++){
+      const a = t * 0.16 + i * (Math.PI * 2 / 3);
+      _ppDrawStar(Math.cos(a) * 16, -30 + Math.sin(a) * 5, 5, a, "#ffffff");
+    }
+  }
+  ctx.restore();
+}
+
 const COLOR_PALETTE = [
   "#DC5050","#5050DC","#50C864","#DCDC50",
   "#DC50DC","#50DCDC","#FF8C00","#A0A0FF",
@@ -369,6 +492,7 @@ async function createGame(){
     game_type:      S.gameType,
     player_name:    name,
     player_color:   S.selectedColor || COLOR_PALETTE[0],
+    player_skin:    S.selectedSkin  || getSelectedSkin(),
     total_slots:    total,
     bot_slots:      bots,
     bot_difficulty: document.getElementById("botDiff").value,
@@ -492,6 +616,8 @@ async function joinRoom(roomId, nameOverride){
       headers:{"Content-Type":"application/json","X-Player-Id":S.playerId},
       body: JSON.stringify({player_name:name, player_id:S.playerId,
                             player_color: S.selectedColor || COLOR_PALETTE[0],
+        player_skin:  S.selectedSkin  || getSelectedSkin(),
+                            player_skin:  S.selectedSkin  || getSelectedSkin(),
                             preferred_slot: S.preferredSlot || null}),
     });
     const data = await res.json();
@@ -553,7 +679,7 @@ function enterRoom(roomId, alreadyPlaying){
 
   document.getElementById("displayRoomId").textContent = roomId.toUpperCase();
   document.getElementById("waitGameType").textContent  =
-    S.gameType==="crash_bash"?"⚽ Crash Bash":"💥 TNT Battle";
+    S.gameType==="crash_bash"?"⚽ Crash Bash":S.gameType==="pogo_painter"?"🎨 Pogo Painter":"💥 TNT Battle";
 
   if(alreadyPlaying){ showScreen("gameScreen"); startInputLoop(); }
   else { showScreen("waitScreen"); renderWaitSlots([]); }
@@ -1539,6 +1665,7 @@ function renderGame(s){
   resizeCanvas(ps.arena_w||800, ps.arena_h||600);
   if(ps.game_type==="crash_bash") renderCrashBash(ps);
   if(ps.game_type==="tnt_battle") renderTntBattle(ps);
+  if(ps.game_type==="pogo_painter") renderPogoPainter(ps);
 }
 
 function rr(x,y,w,h,r){
@@ -1607,6 +1734,11 @@ function renderCrashBash(s){
     ctx.globalAlpha = p.eliminated ? 0.22 : 1;
     ctx.fillStyle   = p.color;
     rr(p.x,p.y,pw,ph,5); ctx.fill();
+    if(p.skin && p.skin !== "classic" && !p.eliminated){
+      drawSkinCharacter(p.skin, p.color, p.x + pw/2, p.y + ph/2 + 6, 0.56, {
+        tick: S.lastState?.tick || 0, facing: p.side === "right" ? "left" : "right", showSpring: false,
+      });
+    }
     if(pid===S.playerId){
       ctx.strokeStyle="#fff"; ctx.lineWidth=2.5; rr(p.x,p.y,pw,ph,5); ctx.stroke();
     }
@@ -1752,7 +1884,13 @@ function renderTntBattle(s){
     // Draw player at lifted position
     const drawY = p.y + liftY;
     ctx.globalAlpha=p.eliminated?.18:1;
-    ctx.fillStyle=p.color; rr(p.x, drawY, p.size, p.size, 6); ctx.fill();
+    if(p.skin && p.skin !== "classic"){
+      drawSkinCharacter(p.skin, p.color, p.x + p.size/2, drawY + p.size - 8, 0.92, {
+        tick: S.lastState?.tick || 0, facing: "right", stunned: p.stunned, showSpring: false,
+      });
+    } else {
+      ctx.fillStyle=p.color; rr(p.x, drawY, p.size, p.size, 6); ctx.fill();
+    }
     if(pid===S.playerId){
       ctx.strokeStyle="#fff"; ctx.lineWidth=2.5; rr(p.x, drawY, p.size, p.size, 6); ctx.stroke();
     }
@@ -1887,12 +2025,12 @@ function updateHud(s){
       const label = tid === "A" ? "🔴" : "🔵";
       // Shared score for crash_bash (team pool) or HP sum for tnt
       let teamScore = "";
-      if(s.game_type === "crash_bash" && team.score !== undefined){
+      if((s.game_type === "crash_bash" || s.game_type === "pogo_painter") && team.score !== undefined){
         teamScore = `<span class="hud-score" style="color:${tc}">${team.score}pts</span>`;
       }
       const memberHtml = (team.member_ids || []).map(pid => {
         const p    = ps.players[pid]; if(!p) return "";
-        const val  = s.game_type === "crash_bash" ? p.score : p.hp + " HP";
+        const val  = (s.game_type === "crash_bash" || s.game_type === "pogo_painter") ? p.score : p.hp + " HP";
         const elim = p.eliminated ? " hud-elim" : "";
         const bot  = p.is_bot ? `<span class="hud-bot">BOT</span>` : "";
         const name = playerName(p);
@@ -1912,7 +2050,7 @@ function updateHud(s){
   } else {
     document.getElementById("hudPlayers").innerHTML =
       Object.values(ps.players).map(p=>{
-        const val  = s.game_type==="crash_bash" ? p.score : p.hp+" HP";
+        const val  = (s.game_type==="crash_bash" || s.game_type==="pogo_painter") ? p.score : p.hp+" HP";
         const elim = p.eliminated?" hud-elim":"";
         const bot  = p.is_bot===true ? `<span class="hud-bot">BOT</span>` : "";
         const name = playerName(p);
@@ -1948,11 +2086,12 @@ function showGameOver(s){
     for(const [tid, team] of Object.entries(s.teams)){
       const tc    = TEAM_COLORS[tid] || team.color || "#888";
       const label = tid === "A" ? "🔴" : "🔵";
-      rows += `<tr><td colspan="3" style="font-weight:700;color:${tc};padding-top:8px">${label} Team ${tid}</td></tr>`;
+      const tScore = (s.game_type === "pogo_painter" && team.score !== undefined) ? ` — ${team.score} pts` : "";
+      rows += `<tr><td colspan="3" style="font-weight:700;color:${tc};padding-top:8px">${label} Team ${tid}${tScore}</td></tr>`;
       for(const pid of (team.member_ids || [])){
         const p   = ps.players[pid];
         if(!p) continue;
-        const val = s.game_type === "crash_bash" ? `${p.score} pts` : `${p.hp} HP`;
+        const val = (s.game_type === "crash_bash" || s.game_type === "pogo_painter") ? `${p.score} pts` : `${p.hp} HP`;
         const you = pid === S.playerId ? " (you)" : "";
         const bot = p.is_bot ? " 🤖" : "";
         rows += `<tr>
@@ -1964,10 +2103,10 @@ function showGameOver(s){
     }
   } else {
     rows = Object.values(ps.players)
-      .sort((a,b)=> s.game_type==="crash_bash" ? b.score-a.score : b.hp-a.hp)
+      .sort((a,b)=> (s.game_type==="crash_bash" || s.game_type==="pogo_painter") ? b.score-a.score : b.hp-a.hp)
       .map((p,i)=>{
         const medal=["\uD83E\uDD47","\uD83E\uDD48","\uD83E\uDD49",""][i]||"";
-        const val  = s.game_type==="crash_bash" ? `${p.score} pts` : `${p.hp} HP`;
+        const val  = (s.game_type==="crash_bash" || s.game_type==="pogo_painter") ? `${p.score} pts` : `${p.hp} HP`;
         const you  = p.player_id===S.playerId?" (you)":"";
         const bot  = p.is_bot?" 🤖":"";
         return `<tr>
@@ -2092,8 +2231,8 @@ function _clearSavedRoom(){
 function _showResumeScreenIfAny(){
   const info = _resumeInfo();
   if(!info) return;
-  document.getElementById("resumeIcon").textContent      = info.gameType==="tnt_battle" ? "💥" : "⚽";
-  document.getElementById("resumeGameLabel").textContent = info.gameType==="tnt_battle" ? "TNT Battle" : "Crash Bash";
+  document.getElementById("resumeIcon").textContent      = info.gameType==="tnt_battle" ? "💥" : info.gameType==="pogo_painter" ? "🎨" : "⚽";
+  document.getElementById("resumeGameLabel").textContent = info.gameType==="tnt_battle" ? "TNT Battle" : info.gameType==="pogo_painter" ? "Pogo Painter" : "Crash Bash";
   document.getElementById("resumeModeLabel").textContent = info.isLocal
     ? `Local match · ${info.humanCount} player${info.humanCount>1?"s":""} on this device`
     : "Online match";
@@ -2119,6 +2258,7 @@ async function resumeSavedGame(){
       body: JSON.stringify({
         player_name: localStorage.getItem("playerName") || "Player",
         player_color: S.selectedColor || COLOR_PALETTE[0],
+        player_skin:  S.selectedSkin  || getSelectedSkin(),
         player_id: S.playerId,
       }),
     });
@@ -2228,6 +2368,7 @@ let _localTeamMode  = false;
 // Per-player name and color for local lobby (indexed 0-3)
 const LOCAL_DEFAULT_COLORS = ["#DC5050", "#5050DC", "#50C864", "#DCDC50"];
 let _localPlayerNames  = ["Player 1", "Player 2", "Player 3", "Player 4"];
+let _localPlayerSkins  = [];
 let _localPlayerColors = [...LOCAL_DEFAULT_COLORS];
 
 // Load persisted local names/colors
@@ -2335,6 +2476,7 @@ function renderLocalLobby() {
     const keyText = `${_fmtKeyShort(p.keys.up)} ${_fmtKeyShort(p.keys.down)} ${_fmtKeyShort(p.keys.left)} ${_fmtKeyShort(p.keys.right)} · Action: ${_fmtKeyShort(p.keys.action)}`;
     const savedName  = _localPlayerNames[i]  || `Player ${i + 1}`;
     const savedColor = _localPlayerColors[i] || LOCAL_DEFAULT_COLORS[i];
+    const savedSkin  = _localPlayerSkins[i]  || LOCAL_DEFAULT_SKINS[i % LOCAL_DEFAULT_SKINS.length];
 
     // Build color swatch row for this player
     const swatches = COLOR_PALETTE.map(c =>
@@ -2354,6 +2496,7 @@ function renderLocalLobby() {
                placeholder="Player ${i + 1}"
                oninput="setLocalPlayerName(${i}, this.value)" />
         <div class="lpr-swatches">${swatches}</div>
+        <div class="lpr-skins">${PLAYER_SKINS.map(sk => `<button type="button" class="lpr-skin-btn${sk.id===savedSkin?" sel":""}" onclick="setLocalPlayerSkin(${i},'${sk.id}')">${sk.label}</button>`).join("")}</div>
         <div class="lpr-keys">${keyText}</div>
         ${gpText ? `<div class="lpr-gp">${gpText}</div>` : ''}
         <span class="lpr-team-badge" id="lpr_team_${i}"></span>
@@ -2379,6 +2522,12 @@ function renderLocalLobby() {
 function setLocalPlayerName(i, val) {
   _localPlayerNames[i] = val.trim() || `Player ${i + 1}`;
   _saveLocalProfiles();
+}
+
+function setLocalPlayerSkin(i, skinId) {
+  _localPlayerSkins[i] = skinId;
+  _saveLocalProfiles();
+  renderLocalLobby();
 }
 
 function setLocalPlayerColor(i, hex) {
@@ -2525,3 +2674,588 @@ window.buildInput = function() {
     jump:   ctrl.jump   || touchJump,
   };
 };
+
+// ═══════════════════════════════════════════════════════════ POGO PAINTER RENDERER
+const _ppFxPool = [];   // client-side transient FX (sparkles, arrow waves, stun stars)
+let _ppLastTick = -1;
+
+function _ppShade(hex, amt){
+  const c = (hex || "#888888").replace("#", "");
+  if(c.length !== 6) return hex;
+  const r = Math.max(0, Math.min(255, parseInt(c.slice(0,2), 16) + amt));
+  const g = Math.max(0, Math.min(255, parseInt(c.slice(2,4), 16) + amt));
+  const b = Math.max(0, Math.min(255, parseInt(c.slice(4,6), 16) + amt));
+  return `rgb(${r},${g},${b})`;
+}
+
+function _ppDrawStar(x, y, r, rot, color){
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for(let i = 0; i < 8; i++){
+    const a = (i * Math.PI) / 4;
+    const rr = i % 2 === 0 ? r : r * 0.4;
+    if(i === 0) ctx.moveTo(Math.cos(a)*rr, Math.sin(a)*rr);
+    else ctx.lineTo(Math.cos(a)*rr, Math.sin(a)*rr);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function _ppDrawBackground(W, H, gx, gy, gw, gh){
+  // Temple ruin wall backdrop (matching Crash Bash jungle ruin mood)
+  const wallGrad = ctx.createLinearGradient(0, 0, 0, H);
+  wallGrad.addColorStop(0, "#4c5b53");
+  wallGrad.addColorStop(0.22, "#5e6c63");
+  wallGrad.addColorStop(0.55, "#4d5952");
+  wallGrad.addColorStop(1, "#37423b");
+  ctx.fillStyle = wallGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Carved temple brick seams on top wall
+  ctx.strokeStyle = "rgba(25,32,28,0.45)";
+  ctx.lineWidth = 2;
+  for(let x = 0; x < W; x += 64){
+    ctx.strokeRect(x, 0, 64, 90);
+    ctx.beginPath();
+    ctx.strokeRect(x + 12, 16, 40, 56);
+    ctx.stroke();
+  }
+
+  // Rolling jungle grass hills on sides and top edge
+  ctx.fillStyle = "#6bb342";
+  ctx.beginPath();
+  ctx.moveTo(0, 74);
+  ctx.quadraticCurveTo(95, 36, 200, 96);
+  ctx.lineTo(0, 145);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = "#79c949";
+  ctx.beginPath();
+  ctx.moveTo(W, 66);
+  ctx.quadraticCurveTo(W - 110, 28, W - 210, 96);
+  ctx.lineTo(W, 148);
+  ctx.closePath();
+  ctx.fill();
+
+  // Central small grass tuft behind the grid
+  ctx.fillStyle = "#6fc145";
+  ctx.beginPath();
+  ctx.ellipse(W/2, gy - 8, 86, 18, 0, Math.PI, 0);
+  ctx.fill();
+
+  // Giant tree trunk on right edge
+  const trunkGrad = ctx.createLinearGradient(W - 95, 0, W, 0);
+  trunkGrad.addColorStop(0, "#5c341d");
+  trunkGrad.addColorStop(0.5, "#784628");
+  trunkGrad.addColorStop(1, "#3e2212");
+  ctx.fillStyle = trunkGrad;
+  ctx.beginPath();
+  ctx.moveTo(W - 88, 120);
+  ctx.quadraticCurveTo(W - 72, 310, W - 130, H);
+  ctx.lineTo(W, H);
+  ctx.lineTo(W, 120);
+  ctx.closePath();
+  ctx.fill();
+
+  // Carved stone ruin blocks on left edge
+  ctx.fillStyle = "#687370";
+  ctx.fillRect(0, 125, 118, 120);
+  ctx.fillStyle = "#7e8a86";
+  ctx.fillRect(0, 125, 118, 14);
+  ctx.strokeStyle = "#3c4643";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(10, 148, 92, 82);
+  ctx.strokeRect(24, 162, 64, 54);
+
+  // Cute purple mushrooms in jungle corners
+  const drawMushroom = (mx, my, mr) => {
+    ctx.fillStyle = "#b9b19c";
+    ctx.fillRect(mx - mr*0.25, my, mr*0.5, mr*0.65);
+    ctx.fillStyle = "#a25596";
+    ctx.beginPath();
+    ctx.ellipse(mx, my, mr, mr*0.68, 0, Math.PI, 0);
+    ctx.ellipse(mx, my, mr, mr*0.26, 0, 0, Math.PI);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,215,245,0.4)";
+    ctx.beginPath();
+    ctx.ellipse(mx - mr*0.28, my - mr*0.28, mr*0.22, mr*0.14, -0.4, 0, Math.PI*2);
+    ctx.fill();
+  };
+  drawMushroom(88, 520, 26);
+  drawMushroom(W - 122, 232, 16);
+
+  // Foreground jungle leaves bottom-left & bottom-right
+  const drawLeaf = (lx, ly, ang, len, col) => {
+    ctx.save();
+    ctx.translate(lx, ly);
+    ctx.rotate(ang);
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(len*0.45, -len*0.32, len, 0);
+    ctx.quadraticCurveTo(len*0.45, len*0.32, 0, 0);
+    ctx.fill();
+    ctx.restore();
+  };
+  drawLeaf(40, H - 10, -0.8, 95, "#46a847");
+  drawLeaf(10, H - 15, -0.35, 80, "#63c859");
+  drawLeaf(W - 35, H - 8, -2.35, 95, "#4db04f");
+  drawLeaf(W - 8, H - 18, -2.7, 78, "#72d465");
+
+  // Carved temple border around the 8x8 arena
+  const pad = 16;
+  ctx.fillStyle = "#596061";
+  ctx.fillRect(gx - pad, gy - pad, gw + pad*2, gh + pad*2);
+  ctx.strokeStyle = "#2b3030";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(gx - pad, gy - pad, gw + pad*2, gh + pad*2);
+
+  // Decorative inner border bevel
+  ctx.strokeStyle = "#8a9292";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(gx - pad + 4, gy - pad + 4, gw + pad*2 - 8, gh + pad*2 - 8);
+
+  // Small geometric fretwork marks along top & bottom border
+  ctx.fillStyle = "#3b4040";
+  for(let i = 0; i < 16; i++){
+    const bx = gx + i * (gw / 16) + 6;
+    ctx.fillRect(bx, gy - 11, 14, 6);
+    ctx.fillRect(bx, gy + gh + 5, 14, 6);
+  }
+
+  // Dark inner recess around tiles
+  ctx.fillStyle = "#242929";
+  ctx.fillRect(gx - 3, gy - 3, gw + 6, gh + 6);
+}
+
+function _ppDrawCrate(x, y, sz, t){
+  const bob = Math.sin(t * 0.08 + x * 0.05) * 2;
+  const cx = x + 6, cy = y + 6 + bob, s = sz - 12;
+
+  // Drop shadow
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.fillRect(x + 8, y + sz - 9, sz - 14, 5);
+
+  // Crate 3D side base
+  ctx.fillStyle = "#4b1782";
+  ctx.fillRect(cx, cy + 4, s, s - 2);
+
+  // Main purple front face
+  const g = ctx.createLinearGradient(cx, cy, cx, cy + s);
+  g.addColorStop(0, "#9b4de0");
+  g.addColorStop(1, "#6b26ad");
+  ctx.fillStyle = g;
+  ctx.fillRect(cx, cy, s, s - 4);
+
+  // Wooden border trim
+  ctx.strokeStyle = "#3c0f69";
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(cx + 1, cy + 1, s - 2, s - 6);
+
+  // Inner plank frame
+  ctx.strokeStyle = "rgba(210,160,255,0.45)";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(cx + 5, cy + 5, s - 10, s - 14);
+
+  // Bold yellow '!' mark
+  ctx.font = `900 ${Math.round(s * 0.78)}px Impact, Arial Black, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#3a1200";
+  ctx.strokeText("!", cx + s/2, cy + (s - 4)/2 + 1);
+  ctx.fillStyle = "#ffd93b";
+  ctx.fillText("!", cx + s/2, cy + (s - 4)/2 + 1);
+}
+
+function _ppDrawArrow(x, y, sz, direction, t){
+  const cx = x + sz/2, cy = y + sz/2;
+  const pulse = 1 + Math.sin(t * 0.14) * 0.09;
+  const angleMap = { right: 0, down: Math.PI/2, left: Math.PI, up: -Math.PI/2 };
+  const ang = angleMap[direction] || 0;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(ang);
+  ctx.scale(pulse, pulse);
+
+  // Subtle glow disc behind arrow
+  ctx.fillStyle = "rgba(255,230,80,0.22)";
+  ctx.beginPath();
+  ctx.arc(0, 0, sz * 0.42, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Chunky arrow shape (pointing right in local coords)
+  ctx.beginPath();
+  ctx.moveTo(-sz*0.30, -sz*0.13);
+  ctx.lineTo(sz*0.02, -sz*0.13);
+  ctx.lineTo(sz*0.02, -sz*0.28);
+  ctx.lineTo(sz*0.32, 0);
+  ctx.lineTo(sz*0.02, sz*0.28);
+  ctx.lineTo(sz*0.02, sz*0.13);
+  ctx.lineTo(-sz*0.30, sz*0.13);
+  ctx.closePath();
+
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#2b1600";
+  ctx.stroke();
+  const ag = ctx.createLinearGradient(-sz*0.3, 0, sz*0.32, 0);
+  ag.addColorStop(0, "#ff9900");
+  ag.addColorStop(0.6, "#ffea4a");
+  ag.addColorStop(1, "#ffffff");
+  ctx.fillStyle = ag;
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function _ppDrawCharacter(p, t){
+  const cx = p.x + p.size/2;
+  const groundY = p.y + p.size - 2;
+  const z = p.pogo_z || 0;
+  const col = p.color || "#D93838";
+
+  const shScale = Math.max(0.55, 1 - z / 60);
+  ctx.fillStyle = "rgba(0,0,0,0.38)";
+  ctx.beginPath();
+  ctx.ellipse(cx, groundY + 2, 16 * shScale, 7 * shScale, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const bodyY = groundY - z - 12;
+  const slot = ((p.number || 1) - 1) % 4;
+  const skinId = p.skin || LOCAL_DEFAULT_SKINS[slot];
+  drawSkinCharacter(skinId, col, cx, bodyY, 1.0, {
+    tick: t, facing: p.facing, stunned: p.stunned, isStabbing: p.is_stabbing, showSpring: true,
+  });
+}
+
+function _ppDrawCharacter_legacy_unused(p, t){
+
+  ctx.save();
+  ctx.translate(cx, bodyY);
+  if(p.stunned){
+    ctx.rotate(Math.sin(t * 0.5) * 0.22);
+  }
+  ctx.scale(flip, 1);
+
+  // Pogo spring stem
+  ctx.strokeStyle = "#222";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(0, 8);
+  ctx.lineTo(0, 18);
+  ctx.stroke();
+  ctx.strokeStyle = p.is_stabbing ? "#fff275" : "#dce2e6";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(0, 8);
+  ctx.lineTo(0, 18);
+  ctx.stroke();
+
+  // Body torso (tinted with player color)
+  ctx.fillStyle = col;
+  ctx.strokeStyle = "#1b1414";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.roundRect(-11, -10, 22, 20, 7);
+  ctx.fill();
+  ctx.stroke();
+
+  // Slot-distinct silhouette accent (inspired by IMG_7029 characters)
+  const slot = ((p.number || 1) - 1) % 4;
+  // Head
+  const headColors = ["#e87b35", "#f2dc5d", "#8d9296", "#c47a44"];
+  ctx.fillStyle = headColors[slot];
+  ctx.beginPath();
+  ctx.arc(0, -16, 11.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  if(slot === 0){
+    // Spiky tuft & ears
+    ctx.fillStyle = "#e87b35";
+    ctx.beginPath();
+    ctx.moveTo(-7, -25); ctx.lineTo(-10, -34); ctx.lineTo(-1, -27);
+    ctx.moveTo(2, -26); ctx.lineTo(8, -35); ctx.lineTo(9, -24);
+    ctx.fill();
+    ctx.stroke();
+  } else if(slot === 1){
+    // Big rectangular Cortex-style brow with N mark
+    ctx.fillStyle = "#f2dc5d";
+    ctx.fillRect(-9, -31, 18, 12);
+    ctx.strokeRect(-9, -31, 18, 12);
+    ctx.fillStyle = "#1b1414";
+    ctx.font = "900 9px Arial Black, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("N", 0, -25);
+  } else if(slot === 2){
+    // Round koala ears
+    ctx.fillStyle = "#7b8085";
+    ctx.beginPath();
+    ctx.arc(-10, -24, 5, 0, Math.PI*2);
+    ctx.arc(10, -24, 5, 0, Math.PI*2);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    // Dino snout
+    ctx.fillStyle = "#e5a38d";
+    ctx.beginPath();
+    ctx.ellipse(9, -14, 7, 5, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Expressive eyes
+  ctx.fillStyle = "#fff";
+  ctx.beginPath();
+  ctx.arc(4, -17, 3.2, 0, Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle = "#111";
+  ctx.beginPath();
+  ctx.arc(5.2, -17, 1.5, 0, Math.PI*2);
+  ctx.fill();
+
+  // Stab shockwave ring
+  if(p.is_stabbing){
+    ctx.strokeStyle = "rgba(255,245,120,0.85)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(0, 18, 18, 8, 0, 0, Math.PI*2);
+    ctx.stroke();
+  }
+
+  // Stun stars circling head
+  if(p.stunned){
+    for(let i = 0; i < 3; i++){
+      const a = t * 0.16 + i * (Math.PI * 2 / 3);
+      _ppDrawStar(Math.cos(a) * 16, -30 + Math.sin(a) * 5, 5, a, "#ffffff");
+    }
+  }
+
+  ctx.restore();
+}
+
+function _ppDrawHudTop(s, W){
+  // Orange arcade timer in top center (matching 01:04 style in IMG_7029.jpeg)
+  const timerStr = s.timer_display || "01:30";
+  const urgent = (s.time_remaining || 90) <= 10;
+  ctx.save();
+  ctx.font = "900 40px 'Arial Black', Impact, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = "#3a1400";
+  ctx.strokeText(timerStr, W / 2, 46);
+  ctx.fillStyle = urgent && Math.floor(s.tick / 12) % 2 === 0 ? "#ff3b30" : "#ff8b14";
+  ctx.fillText(timerStr, W / 2, 46);
+
+  // Inner yellow highlight stroke
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "#ffd95a";
+  ctx.strokeText(timerStr, W / 2, 46);
+  ctx.restore();
+
+  // Player corner portrait badges & 3-digit padded scores
+  const players = Object.values(s.players || {}).sort((a, b) => (a.number || 1) - (b.number || 1));
+  const positions = [
+    { x: 95,  y: 44 },
+    { x: 210, y: 44 },
+    { x: W - 210, y: 44 },
+    { x: W - 95,  y: 44 },
+  ];
+
+  players.forEach((p, i) => {
+    const pos = positions[i] || positions[0];
+    const scoreStr = String(p.score || 0).padStart(3, "0");
+
+    // Avatar circle colored to match player's paint color
+    ctx.fillStyle = p.color || "#888";
+    ctx.strokeStyle = "#1c120d";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y - 10, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Mini initial/label inside portrait
+    const nm = (typeof playerName === "function" ? playerName(p) : (p.name || `P${p.number}`)).slice(0, 2).toUpperCase();
+    ctx.font = "900 13px Arial Black, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#fff";
+    ctx.strokeStyle = "#000";
+    ctx.lineWidth = 2.5;
+    ctx.strokeText(nm, pos.x, pos.y - 10);
+    ctx.fillText(nm, pos.x, pos.y - 10);
+
+    // Orange arcade score readout below portrait
+    ctx.font = "900 30px 'Arial Black', Impact, sans-serif";
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = "#3a1400";
+    ctx.strokeText(scoreStr, pos.x, pos.y + 25);
+    ctx.fillStyle = "#ff9119";
+    ctx.fillText(scoreStr, pos.x, pos.y + 25);
+  });
+
+  // In 2v2 mode, show compact Team A vs Team B sum pills right under the timer
+  if(s.team_mode && s.teams){
+    const scA = s.teams.A ? s.teams.A.score : 0;
+    const scB = s.teams.B ? s.teams.B.score : 0;
+    ctx.font = "800 12px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.beginPath();
+    ctx.roundRect(W/2 - 96, 68, 192, 20, 10);
+    ctx.fill();
+    ctx.fillStyle = "#ff6b6b";
+    ctx.fillText(`Team A: ${scA}`, W/2 - 48, 78);
+    ctx.fillStyle = "#ccc";
+    ctx.fillText("vs", W/2, 78);
+    ctx.fillStyle = "#6ca0ff";
+    ctx.fillText(`Team B: ${scB}`, W/2 + 48, 78);
+  }
+}
+
+function renderPogoPainter(s){
+  const W = s.arena_w || 800;
+  const H = s.arena_h || 600;
+  const gs = s.grid_size || 8;
+  const ts = s.tile_size || 56;
+  const gx = s.grid_x || 176;
+  const gy = s.grid_y || 104;
+  const gw = gs * ts;
+  const gh = gs * ts;
+
+  ctx.save();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const scaleX = canvas.width / W;
+  const scaleY = canvas.height / H;
+  ctx.scale(scaleX, scaleY);
+
+  // 1. Background jungle temple & carved border
+  _ppDrawBackground(W, H, gx, gy, gw, gh);
+
+  // 2. Collect new server FX events (once per tick)
+  if(s.tick !== _ppLastTick){
+    _ppLastTick = s.tick;
+    for(const ev of (s.fx_events || [])){
+      if(ev.type === "crate_burst"){
+        _ppFxPool.push({ kind: "burst", col: ev.col, row: ev.row, color: ev.color, life: 28, maxLife: 28 });
+        _ppFxPool.push({ kind: "score_pop", col: ev.col, row: ev.row, color: ev.color, bonus: ev.bonus || 0, life: 54, maxLife: 54 });
+        if(ev.cleared_tiles && ev.cleared_tiles.length){
+          _ppFxPool.push({ kind: "clear", tiles: ev.cleared_tiles, color: ev.color, life: 18, maxLife: 18 });
+        }
+      } else if(ev.type === "arrow_wave"){
+        _ppFxPool.push({ kind: "wave", tiles: ev.tiles || [], color: ev.color, life: 20, maxLife: 20 });
+      }
+    }
+  }
+
+  // 3. Draw 8x8 (64) tiles with Crash Bash beveled look
+  const players = s.players || {};
+  const grid = s.grid || [];
+  for(let r = 0; r < gs; r++){
+    for(let c = 0; c < gs; c++){
+      const x = gx + c * ts;
+      const y = gy + r * ts;
+      const ownerId = (grid[r] && grid[r][c]) || null;
+      const owner = ownerId ? players[ownerId] : null;
+      const baseCol = owner ? owner.color : "#7d8285";
+
+      ctx.fillStyle = baseCol;
+      ctx.fillRect(x + 1, y + 1, ts - 2, ts - 2);
+
+      // Top/left glossy bevel highlight
+      ctx.fillStyle = owner ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.16)";
+      ctx.fillRect(x + 2, y + 2, ts - 4, 4);
+      ctx.fillRect(x + 2, y + 2, 4, ts - 4);
+
+      // Bottom/right recessed stone shadow
+      ctx.fillStyle = owner ? _ppShade(baseCol, -48) : "rgba(0,0,0,0.28)";
+      ctx.fillRect(x + 2, y + ts - 6, ts - 4, 4);
+      ctx.fillRect(x + ts - 6, y + 2, 4, ts - 4);
+
+      // Crisp inner tile seam
+      ctx.strokeStyle = "rgba(0,0,0,0.35)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 1, y + 1, ts - 2, ts - 2);
+    }
+  }
+
+  // 4. Arrow pickups
+  for(const a of (s.arrows || [])){
+    _ppDrawArrow(gx + a.col * ts, gy + a.row * ts, ts, a.direction, s.tick);
+  }
+
+  // 5. Purple '!' crates
+  for(const c of (s.crates || [])){
+    _ppDrawCrate(gx + c.col * ts, gy + c.row * ts, ts, s.tick);
+  }
+
+  // 6. Active wave & burst FX
+  for(let i = _ppFxPool.length - 1; i >= 0; i--){
+    const fx = _ppFxPool[i];
+    const alpha = fx.life / fx.maxLife;
+    if(fx.kind === "clear"){
+      ctx.fillStyle = `rgba(255,255,255,${(alpha * 0.72).toFixed(2)})`;
+      for(const [tc, tr] of fx.tiles){
+        ctx.fillRect(gx + tc * ts + 2, gy + tr * ts + 2, ts - 4, ts - 4);
+      }
+    } else if(fx.kind === "wave"){
+      ctx.fillStyle = `rgba(255,255,255,${(alpha * 0.55).toFixed(2)})`;
+      for(const [tc, tr] of fx.tiles){
+        ctx.fillRect(gx + tc * ts + 3, gy + tr * ts + 3, ts - 6, ts - 6);
+      }
+    } else if(fx.kind === "burst"){
+      const cx = gx + (fx.col + 0.5) * ts;
+      const cy = gy + (fx.row + 0.5) * ts;
+      const spread = (1 - alpha) * 42;
+      for(let k = 0; k < 8; k++){
+        const ang = (k * Math.PI) / 4 + (1 - alpha) * 2.8;
+        _ppDrawStar(cx + Math.cos(ang)*spread, cy + Math.sin(ang)*spread, 9 * alpha + 2, ang, k % 2 === 0 ? "#ffe042" : "#ffffff");
+      }
+    } else if(fx.kind === "score_pop"){
+      const progress = 1 - alpha;
+      const cx = gx + (fx.col + 0.5) * ts;
+      const cy = gy + (fx.row + 0.35) * ts - progress * 54;
+      // Pop-in elastic scale so the crate score number looks HUGE and punchy
+      const popScale = progress < 0.18 ? 0.6 + (progress / 0.18) * 0.9 : 1.5 - (progress - 0.18) * 0.35;
+      ctx.save();
+      ctx.globalAlpha = alpha < 0.25 ? alpha / 0.25 : 1;
+      ctx.translate(cx, cy);
+      ctx.scale(popScale, popScale);
+      ctx.font = "900 44px 'Arial Black', Impact, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const label = `+${fx.bonus}`;
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = "#2b0d00";
+      ctx.strokeText(label, 0, 0);
+      ctx.fillStyle = "#ffae19";
+      ctx.fillText(label, 0, 0);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#fff4a3";
+      ctx.strokeText(label, 0, 0);
+      ctx.restore();
+    }
+    fx.life -= 1;
+    if(fx.life <= 0) _ppFxPool.splice(i, 1);
+  }
+
+  // 7. Players (depth-sorted by y so overlapping characters stack properly)
+  Object.values(players)
+    .sort((a, b) => a.y - b.y)
+    .forEach(p => _ppDrawCharacter(p, s.tick));
+
+  // 8. Top arcade HUD matching IMG_7029.jpeg
+  _ppDrawHudTop(s, W);
+
+  ctx.restore();
+}

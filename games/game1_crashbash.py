@@ -238,6 +238,7 @@ class CrashBashGame(BaseHeadlessGame):
 
     def __init__(self, game_id: str, player_ids: list, config: dict = None):
         super().__init__(game_id, player_ids, config)
+        self._skins = dict(self.config.get("skins", {}))
         W, H = self.ARENA_W, self.ARENA_H
 
         # ── Team mode pre-pass ─────────────────────────────────────────
@@ -626,7 +627,7 @@ class CrashBashGame(BaseHeadlessGame):
             "arena_h":        H,
             "goal_size":      g,
             "initial_score":  INITIAL_SCORE,
-            "players":        {pid: p.to_dict() for pid, p in self.players.items()},
+            "players":        {pid: {**p.to_dict(), "skin": self._skins.get(pid, "classic")} for pid, p in self.players.items()},
             "balls":          [b.to_dict() for b in self.balls],
             "goals":          goals,
             "score_events":   self.score_events,

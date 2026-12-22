@@ -62,6 +62,8 @@ def _pick_bot_name(exclude: set = None) -> str:
         available = BOT_NAMES  # all used — reset and allow repeats
     return _random.choice(available)
 
+DEFAULT_SKINS = ["bandicoot", "doctor", "koala", "dino"]
+
 class RoomState:
     """
     Slot model
@@ -78,7 +80,7 @@ class RoomState:
     """
 
     def __init__(self, room_id, game_type, host_id, host_name,
-                 total_slots, bot_slots, bot_difficulty, host_color=None,
+                 total_slots, bot_slots, bot_difficulty, host_color=None, host_skin=None,
                  team_mode=False):
 
         cfg         = GameFactory.CONFIGS[game_type]
@@ -99,9 +101,11 @@ class RoomState:
 
         # {pid: {name, ready, number, is_bot, color}}
         chosen_color = host_color if host_color else PLAYER_COLOR_PALETTE[0]
+        chosen_skin = host_skin if host_skin else DEFAULT_SKINS[0]
         self.players: dict[str, dict] = {
             host_id: {"name": host_name, "ready": False,
-                      "number": 1, "is_bot": False, "color": chosen_color}
+                      "number": 1, "is_bot": False, "color": chosen_color,
+                      "skin": chosen_skin}
         }
         # slot_map: slot_number (1..total_slots) -> pid, "bot", or None
         # Humans can freely pick ANY of the total_slots positions.
@@ -354,7 +358,9 @@ def _start_game(room: RoomState):
     taken       = room.taken_colors()
     bot_palette = [c for c in PLAYER_COLOR_PALETTE if c not in taken]
     color_map   = {pid: room.players[pid]["color"] for pid in human_ids}
+    skin_map    = {pid: room.players[pid].get("skin") or DEFAULT_SKINS[(room.players[pid]["number"] - 1) % len(DEFAULT_SKINS)] for pid in human_ids}
     for i, bid in enumerate(bot_ids):
+        skin_map[bid]  = DEFAULT_SKINS[(len(human_ids) + i) % len(DEFAULT_SKINS)]
         color_map[bid] = (bot_palette[i % len(bot_palette)] if bot_palette
                           else PLAYER_COLOR_PALETTE[i % len(PLAYER_COLOR_PALETTE)])
 
@@ -373,7 +379,7 @@ def _start_game(room: RoomState):
         if pid and pid in room.players:
             slot_number_map[pid] = sn  # sn IS the side number (1-4)
 
-    game_config = {"colors": color_map, "names": name_map,
+    game_config = {"colors": color_map, "names": name_map, "skins": skin_map,
                    "slot_numbers": slot_number_map}
     room.name_map = name_map   # persist for _game_loop enrichment
 
@@ -422,6 +428,7 @@ class CreateBody(BaseModel):
     game_type:      str  = "crash_bash"
     player_name:    str  = "Player"
     player_color:   Optional[str] = None
+    player_skin:    Optional[str] = None
     total_slots:    int  = Field(4, ge=2, le=4)
     bot_slots:      int  = Field(0, ge=0, le=3)
     bot_difficulty: str  = "medium"
@@ -431,6 +438,7 @@ class CreateBody(BaseModel):
 class JoinBody(BaseModel):
     player_name:    str           = "Player"
     player_color:   Optional[str] = None
+    player_skin:    Optional[str] = None
     player_id:      Optional[str] = None
     preferred_slot: Optional[int] = None  # 1-indexed slot the player wants
 
@@ -481,6 +489,7 @@ def create_room(body: CreateBody,
     room      = RoomState(room_id, body.game_type, player_id, body.player_name,
                           body.total_slots, body.bot_slots, body.bot_difficulty,
                           host_color=body.player_color,
+                          host_skin=body.player_skin,
                           team_mode=body.team_mode)
 
     with rooms_lock:
@@ -519,6 +528,8 @@ def join_room(room_id: str, body: JoinBody,
         p["name"] = body.player_name or p["name"]
         if body.player_color and body.player_color not in room.taken_colors():
             p["color"] = body.player_color
+        if body.player_skin:
+            p["skin"] = body.player_skin
         # Only reset ready flag when still in waiting room
         if room.status == "waiting":
             p["ready"] = False
@@ -553,9 +564,10 @@ def join_room(room_id: str, body: JoinBody,
     else:
         join_color = next((c for c in PLAYER_COLOR_PALETTE if c not in taken),
                           PLAYER_COLOR_PALETTE[number % len(PLAYER_COLOR_PALETTE)])
+    join_skin = body.player_skin if body.player_skin else DEFAULT_SKINS[(number - 1) % len(DEFAULT_SKINS)]
     room.players[player_id] = {"name": body.player_name, "ready": False,
                                 "number": number, "is_bot": False,
-                                "color": join_color}
+                                "color": join_color, "skin": join_skin}
     room.slot_map[chosen_slot] = player_id
     room.input_queues[player_id] = queue.Queue(maxsize=4)
 

@@ -310,6 +310,7 @@ class TnTBattleGame(BaseHeadlessGame):
 
     def __init__(self, game_id: str, player_ids: list, config: dict = None):
         super().__init__(game_id, player_ids, config)
+        self._skins = dict(self.config.get("skins", {}))
         W, H = self.ARENA_W, self.ARENA_H
         color_map = (config or {}).get("colors", {})
 
@@ -811,7 +812,7 @@ class TnTBattleGame(BaseHeadlessGame):
             "tick":           self.tick,
             "arena_w":        self.ARENA_W,
             "arena_h":        self.ARENA_H,
-            "players":        {pid: p.to_dict() for pid, p in self.players.items()},
+            "players":        {pid: {**p.to_dict(), "skin": self._skins.get(pid, "classic")} for pid, p in self.players.items()},
             "pickup_crates":  [c.to_dict() for c in self.pickup_crates],
             "thrown_crates":  [c.to_dict() for c in self.thrown_crates],
             "explosions":     [e.to_dict() for e in self.explosions],

@@ -250,12 +250,104 @@ class TntBattleBot(BotAI):
                           left=inp.left, right=inp.right,
                           action=throw)
 
+
+# ── Pogo Painter bot ───────────────────────────────────────────────────
+#
+# Strategy:
+#   • Prioritize nearby arrow pickups (huge line-paint value).
+#   • Next prioritize purple '!' crates (+1 bonus score + paint).
+#   • Otherwise move toward the nearest neutral or enemy-owned tile
+#     (in 2v2 mode, avoids overwriting a teammate's tile).
+#   • Trigger action/stab when close to a crate or arrow.
+
+class PogoPainterBot(BotAI):
+    def __init__(self, bot_id: str, difficulty: str = "medium"):
+        super().__init__(bot_id, difficulty)
+        self._target_tile = None
+        self._retarget_cd = 0
+
+    def _teammate_ids(self, state: dict) -> set[str]:
+        if not state.get("team_mode") or not state.get("teams"):
+            return set()
+        for team in state["teams"].values():
+            members = team.get("member_ids", [])
+            if self.bot_id in members:
+                return set(members) - {self.bot_id}
+        return set()
+
+    def _think(self, state: dict) -> InputState:
+        me = self._my(state)
+        if me is None or me.get("eliminated"):
+            return InputState.neutral(self.bot_id)
+
+        grid_size = state.get("grid_size", 8)
+        tile_size = state.get("tile_size", 56)
+        gx        = state.get("grid_x", 176)
+        gy        = state.get("grid_y", 104)
+        grid      = state.get("grid", [])
+
+        mx = me["x"] + me.get("size", 36) / 2
+        my = me["y"] + me.get("size", 36) / 2
+        my_col = max(0, min(grid_size - 1, int((mx - gx) // tile_size)))
+        my_row = max(0, min(grid_size - 1, int((my - gy) // tile_size)))
+
+        teammates = self._teammate_ids(state)
+
+        # Build prioritized target list: (weighted_dist, col, row, is_item)
+        candidates = []
+
+        for a in state.get("arrows", []):
+            d = dist(my_col, my_row, a["col"], a["row"])
+            candidates.append((d * 0.45, a["col"], a["row"], True))
+
+        for c in state.get("crates", []):
+            d = dist(my_col, my_row, c["col"], c["row"])
+            candidates.append((d * 0.60, c["col"], c["row"], True))
+
+        if not candidates or self._retarget_cd <= 0:
+            for r in range(min(grid_size, len(grid))):
+                row_data = grid[r]
+                for c in range(min(grid_size, len(row_data))):
+                    owner = row_data[c]
+                    if owner == self.bot_id or owner in teammates:
+                        continue
+                    d = dist(my_col, my_row, c, r)
+                    # Slightly prefer neutral tiles on easy, aggressive stealing on hard
+                    weight = 0.9 if (owner is None or self.difficulty == "hard") else 1.15
+                    candidates.append((d * weight, c, r, False))
+
+        if not candidates:
+            return self._random_input()
+
+        _, tc, tr, is_item = min(candidates, key=lambda t: t[0])
+        tx = gx + (tc + 0.5) * tile_size
+        ty = gy + (tr + 0.5) * tile_size
+
+        dx = tx - mx
+        dy = ty - my
+        dz = {"easy": 14, "medium": 8, "hard": 4}.get(self.difficulty, 8)
+        stab = is_item and abs(dx) < tile_size * 0.42 and abs(dy) < tile_size * 0.42
+        if not stab and self.difficulty == "hard" and random.random() < 0.08:
+            stab = True
+
+        self._retarget_cd = max(0, self._retarget_cd - 1)
+        return InputState(
+            self.bot_id,
+            left   = dx < -dz,
+            right  = dx >  dz,
+            up     = dy < -dz,
+            down   = dy >  dz,
+            action = stab,
+        )
+
+
 # ── factory ────────────────────────────────────────────────────────────
 
 class BotFactory:
     _MAP = {
         "crash_bash": CrashBashBot,
         "tnt_battle": TntBattleBot,
+        "pogo_painter": PogoPainterBot,
     }
 
     @classmethod
