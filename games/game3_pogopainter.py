@@ -40,9 +40,9 @@ POGO_CYCLE_TICKS     = 26                    # ticks per natural bounce
 POGO_HEIGHT          = 26.0                  # peak virtual hop height (px)
 STAB_COOLDOWN_TICKS  = 18                    # ticks between active stab/stomps
 
-CRATE_MAX            = 3
-CRATE_SPAWN_LO       = 150                   # ~2.5 s
-CRATE_SPAWN_HI       = 270                   # ~4.5 s
+CRATE_MAX            = 8
+CRATE_SPAWN_LO       = 90                    # ~1.5 s
+CRATE_SPAWN_HI       = 180                   # ~3.0 s
 CRATE_SCORE_BONUS    = 1                     # score gained when stabbing a '!' crate
 
 ARROW_MAX            = 2
@@ -214,14 +214,18 @@ class PogoPainterGame(BaseHeadlessGame):
         self.arrows: list[PogoArrow] = []
 
         self._ticks_remaining  = MATCH_DURATION_TICKS
-        self._crate_spawn_cd   = random.randint(CRATE_SPAWN_LO, CRATE_SPAWN_HI)
+        self._crate_max      = int(self.config.get("crate_max", CRATE_MAX))
+        self._crate_spawn_lo = int(self.config.get("crate_spawn_lo", CRATE_SPAWN_LO))
+        self._crate_spawn_hi = int(self.config.get("crate_spawn_hi", CRATE_SPAWN_HI))
+        self._crate_spawn_cd = random.randint(self._crate_spawn_lo, self._crate_spawn_hi)
         self._arrow_spawn_cd   = random.randint(ARROW_SPAWN_LO, ARROW_SPAWN_HI)
         self._fx_events: list[dict] = []
         self._winner_display: str | None = None
 
         # Seed initial items so the arena immediately matches the classic look
-        self._spawn_crate()
-        self._spawn_crate()
+        for _ in range(5):
+            self._spawn_crate()
+        self._spawn_arrow()
         self._spawn_arrow()
 
         self._recompute_scores()
@@ -243,21 +247,25 @@ class PogoPainterGame(BaseHeadlessGame):
         return pts
 
     def _pick_free_tile(self, avoid_players: bool = True) -> tuple[int, int] | None:
-        occ = self._occupied_tiles()
-        if avoid_players:
-            occ |= self._player_tiles()
+        crate_tiles = {(c.col, c.row) for c in self.crates}
         candidates = [
             (col, row)
             for row in range(GRID_SIZE)
             for col in range(GRID_SIZE)
-            if (col, row) not in occ
+            if (col, row) not in crate_tiles
         ]
         if not candidates:
             return None
+        # Prefer tiles without players first, but allow spreading anywhere on the grid
+        if avoid_players:
+            ptiles = self._player_tiles()
+            non_player = [t for t in candidates if t not in ptiles]
+            if non_player:
+                candidates = non_player
         return random.choice(candidates)
 
     def _spawn_crate(self):
-        if len(self.crates) >= CRATE_MAX:
+        if len(self.crates) >= self._crate_max:
             return
         tile = self._pick_free_tile(avoid_players=True)
         if tile:
@@ -482,7 +490,7 @@ class PogoPainterGame(BaseHeadlessGame):
         self._crate_spawn_cd -= 1
         if self._crate_spawn_cd <= 0:
             self._spawn_crate()
-            self._crate_spawn_cd = random.randint(CRATE_SPAWN_LO, CRATE_SPAWN_HI)
+            self._crate_spawn_cd = random.randint(self._crate_spawn_lo, self._crate_spawn_hi)
 
         self._arrow_spawn_cd -= 1
         if self._arrow_spawn_cd <= 0:
