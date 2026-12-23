@@ -1095,6 +1095,11 @@ hr{border:none;border-top:1px solid var(--border);width:100%;margin:18px 0}
       <h3>Pogo Painter</h3>
       <p>Paint 64 squares, stab ! crates &amp; arrows. 1:30 timer.</p>
     </div>
+    <div class="game-card" data-type="ice_battle" onclick="selectGame('ice_battle',this)">
+      <div class="icon">🧊</div>
+      <h3>Ice Battle</h3>
+      <p>Polar bear ice arena &amp; falling irons. 1:30 timer, highest HP wins.</p>
+    </div>
   </div>
 
   <div class="tabs">
@@ -1219,6 +1224,11 @@ hr{border:none;border-top:1px solid var(--border);width:100%;margin:18px 0}
       <div class="icon">🎨</div>
       <h3>Pogo Painter</h3>
       <p>Paint 64 squares · ! crates &amp; arrows · 1:30</p>
+    </div>
+    <div class="game-card" data-type="ice_battle" onclick="localSelectGame('ice_battle',this)">
+      <div class="icon">🧊</div>
+      <h3>Ice Battle</h3>
+      <p>Slippery ice · falling irons · 1:30 HP battle</p>
     </div>
   </div>
 
@@ -1365,8 +1375,8 @@ hr{border:none;border-top:1px solid var(--border);width:100%;margin:18px 0}
   <div id="countdownGo">GO!</div>
 </div>
 
-<script src="static/controls.js?v=6"></script>
-<script src="static/local_mode.js?v=6"></script>
-<script src="static/app.js?v=6"></script>
+<script src="static/controls.js?v=8"></script>
+<script src="static/local_mode.js?v=8"></script>
+<script src="static/app.js?v=8"></script>
 </body>
 </html>

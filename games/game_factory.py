@@ -10,6 +10,7 @@ from base_game     import BaseHeadlessGame, InputState
 from game1_crashbash import CrashBashGame
 from game2_tntbattle import TnTBattleGame
 from game3_pogopainter import PogoPainterGame
+from game4_icebattle import IceBattleGame
 from bot_ai        import BotFactory          # re-export
 
 
@@ -28,6 +29,12 @@ class GameFactory:
             "min_players": 2,
             "max_players": 4,
         },
+        "ice_battle": {
+            "name":        "Ice Battle",
+            "description": "Ride polar bears on slippery ice, dodge falling irons, ram enemies off – 1:30 timer, highest HP wins",
+            "min_players": 2,
+            "max_players": 4,
+        },
         "pogo_painter": {
             "name":        "Pogo Painter",
             "description": "Jump across 64 squares, stab ! crates and arrows to paint lines – highest score in 1:30 wins",
@@ -40,6 +47,7 @@ class GameFactory:
         "crash_bash": CrashBashGame,
         "tnt_battle": TnTBattleGame,
         "pogo_painter": PogoPainterGame,
+        "ice_battle": IceBattleGame,
     }
 
     @classmethod

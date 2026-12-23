@@ -341,6 +341,89 @@ class PogoPainterBot(BotAI):
         )
 
 
+
+# ── Ice Battle bot ─────────────────────────────────────────────────────
+#
+# Strategy:
+#   • Stay safely inside the circular ice rink (move back toward center near the edge).
+#   • Dodge falling iron weight shadows immediately!
+#   • Otherwise steer toward the nearest enemy and dash/ram when lined up.
+
+class IceBattleBot(BotAI):
+    def _teammate_ids(self, state: dict) -> set[str]:
+        if not state.get("team_mode") or not state.get("teams"):
+            return set()
+        for team in state["teams"].values():
+            members = team.get("member_ids", [])
+            if self.bot_id in members:
+                return set(members) - {self.bot_id}
+        return set()
+
+    def _think(self, state: dict) -> InputState:
+        me = self._my(state)
+        if me is None or me.get("eliminated"):
+            return InputState.neutral(self.bot_id)
+
+        cx = state.get("arena_cx", 400.0)
+        cy = state.get("arena_cy", 350.0)
+        rad = state.get("ice_radius", 212.0)
+        mx = me["x"] + me.get("size", 36) / 2
+        my = me["y"] + me.get("size", 36) / 2
+
+        # 1. Stay away from the ice edge
+        d_center = dist(mx, my, cx, cy)
+        if d_center > rad * 0.78:
+            return InputState(
+                self.bot_id,
+                left  = mx > cx + 8,
+                right = mx < cx - 8,
+                up    = my > cy + 8,
+                down  = my < cy - 8,
+                action = False,
+            )
+
+        # 2. Dodge falling iron shadows
+        for iron in state.get("falling_irons", []):
+            if iron.get("progress", 0) > 0.3:
+                d_iron = dist(mx, my, iron["x"], iron["y"])
+                if d_iron < iron.get("radius", 46) * 1.45:
+                    dx = mx - iron["x"]
+                    dy = my - iron["y"]
+                    return InputState(
+                        self.bot_id,
+                        left   = dx < 0,
+                        right  = dx >= 0,
+                        up     = dy < 0,
+                        down   = dy >= 0,
+                        action = bool(me.get("dash_ready") and self.difficulty != "easy"),
+                    )
+
+        # 3. Hunt nearest enemy & dash-ram them toward the edge
+        teammates = self._teammate_ids(state)
+        enemies = [
+            p for pid, p in state.get("players", {}).items()
+            if pid != self.bot_id and pid not in teammates and not p.get("eliminated")
+        ]
+        if not enemies:
+            return InputState(self.bot_id, left=mx > cx+20, right=mx < cx-20, up=my > cy+20, down=my < cy-20)
+
+        target = min(enemies, key=lambda p: dist(mx, my, p["x"]+p.get("size",36)/2, p["y"]+p.get("size",36)/2))
+        tx = target["x"] + target.get("size", 36) / 2
+        ty = target["y"] + target.get("size", 36) / 2
+        d_enemy = dist(mx, my, tx, ty)
+        dz = {"easy": 18, "medium": 10, "hard": 4}.get(self.difficulty, 10)
+        dash_dist = {"easy": 95, "medium": 135, "hard": 165}.get(self.difficulty, 135)
+        dash = bool(me.get("dash_ready") and d_enemy < dash_dist and d_center < rad * 0.65)
+        return InputState(
+            self.bot_id,
+            left   = tx < mx - dz,
+            right  = tx > mx + dz,
+            up     = ty < my - dz,
+            down   = ty > my + dz,
+            action = dash,
+        )
+
+
 # ── factory ────────────────────────────────────────────────────────────
 
 class BotFactory:
@@ -348,6 +431,7 @@ class BotFactory:
         "crash_bash": CrashBashBot,
         "tnt_battle": TntBattleBot,
         "pogo_painter": PogoPainterBot,
+        "ice_battle": IceBattleBot,
     }
 
     @classmethod
