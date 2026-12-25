@@ -488,4 +488,5 @@ class IceBattleGame(BaseHeadlessGame):
             "game_over":      self._over,
             "winner":         self._winner,
             "winner_display": self._winner_display,
+            "is_tie":         bool(self._over and self._winner is None),
         }

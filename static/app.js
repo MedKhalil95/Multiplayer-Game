@@ -2326,6 +2326,23 @@ function updateHud(s){
   }
 }
 
+
+function _speakTieVoice(s){
+  try{
+    if(!s || !s.game_over) return;
+    const isTie = (s.winner === null || s.winner === undefined) &&
+                  (s.game_type === "pogo_painter" || s.game_type === "ice_battle");
+    if(!isTie) return;
+    if(typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance("Tie!");
+    utter.rate = 1.2;
+    utter.pitch = 1.15;
+    utter.volume = 1.5;
+    window.speechSynthesis.speak(utter);
+  }catch(_){}
+}
+
 function showGameOver(s){
   const ps = applyPersonalKit(s);
   const winP   = s.winner && ps.players[s.winner];
@@ -2341,6 +2358,7 @@ function showGameOver(s){
     winnerText = "Draw";
   }
   document.getElementById("winnerName").textContent = winnerText;
+  _speakTieVoice(s);
 
   // Score table — in team mode show team grouping
   let rows = "";
