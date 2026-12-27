@@ -6,7 +6,10 @@
 #   bot   = BotFactory.create("crash_bash",  bot_id,  difficulty="medium")
 #   state = game.update({pid: inp, ...})
 
-from base_game     import BaseHeadlessGame, InputState
+try:
+    from base_game     import BaseHeadlessGame, InputState
+except ModuleNotFoundError:
+    from games.base_game import BaseHeadlessGame, InputState
 from game1_crashbash import CrashBashGame
 from game2_tntbattle import TnTBattleGame
 from game3_pogopainter import PogoPainterGame

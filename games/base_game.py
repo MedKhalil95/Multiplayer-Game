@@ -1,3 +1,5 @@
+DASH_ACTIVE_TICKS = 14
+
 # base_game.py
 # Shared foundation – no pygame.display, no pygame.draw, no screen.
 # pygame.Rect / math are pure data structures and are allowed.
@@ -58,6 +60,7 @@ class BaseHeadlessGame(ABC):
     ARENA_H   = 600
     TICK_RATE = 60
     TICK_DT   = 1.0 / TICK_RATE
+    DASH_ACTIVE_TICKS = 14
 
     def __init__(self, game_id: str, player_ids: list, config: dict = None):
         self.game_id    = game_id

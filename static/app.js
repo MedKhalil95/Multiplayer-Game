@@ -2336,9 +2336,9 @@ function _speakTieVoice(s){
     if(typeof window === "undefined" || !("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance("Tie!");
-    utter.rate = 1.2;
-    utter.pitch = 1.15;
-    utter.volume = 1.5;
+    utter.rate = 1.0;
+    utter.pitch = 1.05;
+    utter.volume = 1.0;
     window.speechSynthesis.speak(utter);
   }catch(_){}
 }
@@ -3542,425 +3542,198 @@ function renderPogoPainter(s){
 }
 
 
-// ═══════════════════════════════════════════════════════════ ICE BATTLE RENDERER (POLAR PUSH STYLE)
+// ═══════════════════════════════════════════════════════════ ICE BATTLE RENDERER (BOMB POLAR PANIC)
 const _ibFxPool = [];
 let _ibLastTick = -1;
 
+function _ibDrawBombSprite(x, y, r, rotDeg){
+  ctx.save();
+  ctx.translate(x, y);
+  if(rotDeg) ctx.rotate(rotDeg * Math.PI / 180);
+  ctx.fillStyle = "#22252b";
+  ctx.strokeStyle = "#0b0d10";
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,0.28)";
+  ctx.beginPath(); ctx.arc(-r*0.32, -r*0.32, r*0.28, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#ff9d2e";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(r*0.45, -r*0.65); ctx.lineTo(r*0.85, -r*1.05); ctx.stroke();
+  ctx.fillStyle = "#ffe042";
+  ctx.beginPath(); ctx.arc(r*0.92, -r*1.12, 3.2, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
 function _ibDrawOceanAndIce(W, H, cx, cy, rad, tick){
-  // Dark arctic ocean backdrop matching IMG_7039.jpeg
   const oceanGrad = ctx.createLinearGradient(0, 0, 0, H);
   oceanGrad.addColorStop(0, "#1c1c28");
-  oceanGrad.addColorStop(0.26, "#2c2938");
-  oceanGrad.addColorStop(0.6, "#232535");
+  oceanGrad.addColorStop(0.55, "#232535");
   oceanGrad.addColorStop(1, "#161924");
   ctx.fillStyle = oceanGrad;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle horizontal arctic water ripples
-  ctx.strokeStyle = "rgba(180,210,255,0.08)";
-  ctx.lineWidth = 2;
-  for(let y = 70; y < H; y += 26){
-    const shift = Math.sin(tick * 0.02 + y * 0.1) * 18;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.quadraticCurveTo(W * 0.3 + shift, y + 6, W * 0.65, y - 3);
-    ctx.quadraticCurveTo(W * 0.85 - shift, y + 5, W, y);
-    ctx.stroke();
-  }
-
-  // Thick icy vertical cliff wall below the circular rink (2.5D depth)
   const iceDepth = 28;
   const cliffGrad = ctx.createLinearGradient(0, cy, 0, cy + rad + iceDepth);
   cliffGrad.addColorStop(0, "#4b79c9");
   cliffGrad.addColorStop(1, "#1f3c75");
   ctx.fillStyle = cliffGrad;
   ctx.beginPath();
-  ctx.ellipse(cx, cy + iceDepth, rad + 4, rad * 0.78 + 4, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy + iceDepth, rad + 4, rad * 0.66 + 4, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Main glossy cobalt-blue circular ice rink
   const iceGrad = ctx.createRadialGradient(cx - 40, cy - 30, 18, cx, cy, rad);
   iceGrad.addColorStop(0, "#5c8fe0");
-  iceGrad.addColorStop(0.45, "#2f5eb5");
-  iceGrad.addColorStop(0.85, "#1f428a");
+  iceGrad.addColorStop(0.55, "#2f5eb5");
   iceGrad.addColorStop(1, "#173169");
   ctx.fillStyle = iceGrad;
   ctx.beginPath();
-  ctx.ellipse(cx, cy, rad, rad * 0.78, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy, rad, rad * 0.66, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Subtle diagonal sheen streak across glossy ice
-  ctx.save();
-  ctx.beginPath();
-  ctx.ellipse(cx, cy, rad - 3, rad * 0.78 - 3, 0, 0, Math.PI * 2);
-  ctx.clip();
-  const sheen = ctx.createLinearGradient(cx - rad, cy - rad, cx + rad * 0.4, cy + rad * 0.4);
-  sheen.addColorStop(0, "rgba(255,255,255,0.20)");
-  sheen.addColorStop(0.4, "rgba(255,255,255,0.03)");
-  sheen.addColorStop(1, "rgba(255,255,255,0.0)");
-  ctx.fillStyle = sheen;
-  ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
-  ctx.restore();
-
-  // Jagged snow/ice chunks lining the circular rim
   const chunks = 34;
   for(let i = 0; i < chunks; i++){
     const a = (i / chunks) * Math.PI * 2;
     const bx = cx + Math.cos(a) * (rad + 2);
-    const by = cy + Math.sin(a) * (rad * 0.78 + 2);
-    const cw = 18 + (i % 3) * 5;
-    const ch = 12 + (i % 2) * 5;
+    const by = cy + Math.sin(a) * (rad * 0.66 + 2);
     ctx.fillStyle = i % 2 === 0 ? "#b8d6f5" : "#8fb8e6";
     ctx.strokeStyle = "#2b4a7d";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.ellipse(bx, by, cw * 0.65, ch * 0.65, a, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    // Bright snow cap highlight
-    ctx.fillStyle = "rgba(255,255,255,0.55)";
-    ctx.beginPath();
-    ctx.ellipse(bx - 2, by - 3, cw * 0.3, ch * 0.25, a, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.ellipse(bx, by, 13, 8.5, a, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
   }
 }
 
 function _ibDrawPolarBearAndRider(p, tick, cy, iceScaleY){
   const px = p.x + p.size / 2;
-  // Map simulation y around ARENA_CY onto the slightly elliptical 2.5D rink
   const py = cy + (p.y + p.size / 2 - cy) * iceScaleY;
   const flip = p.facing === "left" ? -1 : 1;
-  const bob = Math.abs(Math.sin(tick * 0.12 + (p.number || 1))) * 2;
-  const blink = p.invuln && Math.floor(tick / 5) % 2 === 0;
+  const bob = p.has_bear ? Math.abs(Math.sin(tick * 0.12 + (p.number || 1))) * 2 : 0;
 
-  if(blink) return;
-
-  // 1. Live upside-down reflection on the glossy blue ice!
-  ctx.save();
-  ctx.globalAlpha = 0.24;
-  ctx.translate(px, py + 12);
-  ctx.scale(flip, -0.7);
-  ctx.fillStyle = "#e8f2ff";
-  ctx.beginPath(); ctx.ellipse(0, 0, 18, 10, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = p.color || "#888";
-  ctx.beginPath(); ctx.arc(0, 18, 12, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-
-  // 2. Polar bear mount underneath
-  ctx.save();
-  ctx.translate(px, py - bob);
-  ctx.scale(flip, 1);
-
-  // Dash speed aura
-  if(p.is_dashing){
-    ctx.strokeStyle = "rgba(255,245,140,0.85)";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.ellipse(-6, 0, 26, 15, 0, 0, Math.PI * 2);
-    ctx.stroke();
+  if(p.has_bear){
+    ctx.save();
+    ctx.translate(px, py - bob);
+    ctx.scale(flip, 1);
+    ctx.fillStyle = "#f2f7fc";
+    ctx.strokeStyle = "#2b3b4f";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.ellipse(0, 0, 17, 10, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(14, -4, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  } else {
+    // Bearless / slowed indicator ring
+    ctx.save();
+    ctx.strokeStyle = "rgba(255,95,95,0.85)";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(px, py + 8, 16, 7, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
   }
 
-  // Bear legs
-  ctx.fillStyle = "#d9e6f2";
-  ctx.strokeStyle = "#2b3b4f";
-  ctx.lineWidth = 1.8;
-  ctx.fillRect(-13, 3, 7, 9); ctx.strokeRect(-13, 3, 7, 9);
-  ctx.fillRect(6, 3, 7, 9);   ctx.strokeRect(6, 3, 7, 9);
-
-  // Bear body
-  ctx.fillStyle = "#f2f7fc";
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 17, 10, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Bear head
-  ctx.beginPath();
-  ctx.arc(14, -4, 8, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  // Cute ear & black nose
-  ctx.beginPath(); ctx.arc(10, -11, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = "#1b2430";
-  ctx.beginPath(); ctx.arc(21, -4, 2.2, 0, Math.PI * 2); ctx.fill();
-
-  ctx.restore();
-
-  // 3. Rider using the player's selected flexible skin!
   const slot = ((p.number || 1) - 1) % 4;
   const skinId = p.skin || LOCAL_DEFAULT_SKINS[slot];
-  drawSkinCharacter(skinId, p.color, px, py - 14 - bob, 0.86, {
+  drawSkinCharacter(skinId, p.color, px, py - (p.has_bear ? 14 : 4) - bob, 0.86, {
     tick, facing: p.facing, stunned: p.stunned, isStabbing: false, showSpring: false,
   });
 
-  // Crisp ring under your own player
-  if(p.player_id === S.playerId){
-    ctx.save();
-    ctx.strokeStyle = "rgba(255,255,255,0.9)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(px, py + 10, 22, 9, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
+  if(p.held_bomb){
+    _ibDrawBombSprite(px, py - (p.has_bear ? 44 : 32) - bob, 9, 0);
   }
 }
 
-function _ibDrawFallingIron(iron, cy, iceScaleY, tick){
-  const tx = iron.x;
-  const ty = cy + (iron.y - cy) * iceScaleY;
-  const prog = iron.progress || 0;
-  const rad = iron.radius || 46;
-
-  // 1. Growing warning target shadow on the ice
-  ctx.save();
-  const warnAlpha = 0.22 + prog * 0.45;
-  ctx.fillStyle = `rgba(255, 45, 130, ${warnAlpha.toFixed(2)})`;
-  ctx.beginPath();
-  ctx.ellipse(tx, ty, rad * (0.35 + prog * 0.65), rad * 0.78 * (0.35 + prog * 0.65), 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = `rgba(255, 220, 240, ${(0.35 + prog * 0.55).toFixed(2)})`;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.ellipse(tx, ty, rad, rad * 0.78, 0, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-
-  // 2. Descending heavy iron weight with glowing pink aura (matches IMG_7039.jpeg)
-  const dropHeight = (1 - prog) * 210;
-  const iy = ty - dropHeight;
-
-  ctx.save();
-  ctx.translate(tx, iy);
-  // Pink warning glow
-  const glow = ctx.createRadialGradient(0, 0, 6, 0, 0, 32);
-  glow.addColorStop(0, "rgba(255, 80, 175, 0.75)");
-  glow.addColorStop(1, "rgba(255, 80, 175, 0)");
-  ctx.fillStyle = glow;
-  ctx.beginPath(); ctx.arc(0, 0, 32, 0, Math.PI * 2); ctx.fill();
-
-  // Iron anvil/bomb body
-  ctx.rotate(Math.sin(tick * 0.14) * 0.15);
-  ctx.fillStyle = "#2b2d34";
-  ctx.strokeStyle = "#111";
-  ctx.lineWidth = 2.5;
-  rr(-14, -14, 28, 26, 6);
-  ctx.fill(); ctx.stroke();
-
-  // Metallic highlight
-  ctx.fillStyle = "#616778";
-  rr(-10, -10, 10, 12, 3);
-  ctx.fill();
-
-  // Top red/orange handle valve / fuse ring (matching IMG_7039.jpeg)
-  ctx.strokeStyle = "#ff5b2e";
-  ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(0, -18, 6, 0, Math.PI * 2); ctx.stroke();
-  ctx.fillStyle = "#ffe042";
-  ctx.beginPath(); ctx.arc(6, -22, 3, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-}
-
 function _ibDrawHudTop(s, W){
-  // Top-center orange arcade countdown timer (01:30 → 00:00)
   const timerStr = s.timer_display || "01:30";
   const urgent = (s.time_remaining !== undefined ? s.time_remaining : 90) <= 10;
   ctx.save();
   ctx.font = "900 36px 'Arial Black', Impact, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.lineWidth = 7;
-  ctx.strokeStyle = "#3a1400";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.lineWidth = 7; ctx.strokeStyle = "#3a1400";
   ctx.strokeText(timerStr, W/2, 38);
   ctx.fillStyle = urgent && Math.floor((s.tick || 0) / 12) % 2 === 0 ? "#ff3b30" : "#ff8b14";
   ctx.fillText(timerStr, W/2, 38);
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = "#ffd95a";
-  ctx.strokeText(timerStr, W/2, 38);
   ctx.restore();
 
   const players = Object.values(s.players || {}).sort((a, b) => (a.number || 1) - (b.number || 1));
-  const slots = [
-    { x: 92,  y: 38 },
-    { x: 226, y: 38 },
-    { x: W - 226, y: 38 },
-    { x: W - 92,  y: 38 },
-  ];
-
+  const slots = [{ x: 92, y: 38 }, { x: 226, y: 38 }, { x: W - 226, y: 38 }, { x: W - 92, y: 38 }];
   players.forEach((p, i) => {
     const pos = slots[i] || slots[0];
-    const hpFrac = Math.max(0, Math.min(1, (p.hp || 0) / (p.max_hp || 100)));
+    const nrgFrac = Math.max(0, Math.min(1, (p.energy || 0) / (p.max_energy || 100)));
     ctx.save();
     ctx.globalAlpha = p.eliminated ? 0.35 : 1;
-
     ctx.fillStyle = p.color || "#888";
-    ctx.strokeStyle = "#1b1414";
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "#1b1414"; ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.arc(pos.x, pos.y - 6, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-    const nm = (typeof playerName === "function" ? playerName(p) : (p.name || `P${p.number}`)).slice(0, 2).toUpperCase();
-    ctx.font = "900 11px Arial Black, sans-serif";
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillStyle = "#fff"; ctx.strokeStyle = "#000"; ctx.lineWidth = 2;
-    ctx.strokeText(nm, pos.x, pos.y - 6); ctx.fillText(nm, pos.x, pos.y - 6);
-
-    // HP Bar matching IMG_7039.jpeg (red empty, bright green filled)
     const bw = 78, bh = 11, bx = pos.x - bw/2 + 6, by = pos.y + 16;
-    ctx.fillStyle = "#7a1414";
-    rr(bx, by, bw, bh, 3); ctx.fill();
-    if(hpFrac > 0){
-      ctx.fillStyle = "#52d12c";
-      rr(bx, by, bw * hpFrac, bh, 3); ctx.fill();
+    ctx.fillStyle = "#2b1919"; rr(bx, by, bw, bh, 3); ctx.fill();
+    if(nrgFrac > 0){
+      ctx.fillStyle = p.has_bear ? "#52d12c" : "#ff5a4d";
+      rr(bx, by, bw * nrgFrac, bh, 3); ctx.fill();
     }
-    ctx.strokeStyle = "#d9f5c6"; ctx.lineWidth = 1.5;
-    rr(bx, by, bw, bh, 3); ctx.stroke();
-    const mFrac = Math.max(0, Math.min(1, ((s.charge_meter && s.charge_meter[p.player_id]) ?? 100) / 100));
-    ctx.fillStyle = "rgba(0,0,0,0.5)"; ctx.fillRect(bx, by + bh + 2, bw, 4);
-    ctx.fillStyle = "#ffe259"; ctx.fillRect(bx, by + bh + 2, bw * mFrac, 4);
-
-    // Charge/dash arrow badge on left edge of HP bar (like IMG_7039.jpeg!)
-    const ax = bx - 8, ay = by + bh/2;
-    ctx.save();
-    ctx.translate(ax, ay);
-    ctx.rotate(-Math.PI / 4);
-    ctx.fillStyle = p.dash_ready ? "#d8ff91" : "#667359";
-    ctx.strokeStyle = "#1d3310";
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(-6, -3); ctx.lineTo(1, -3); ctx.lineTo(1, -6);
-    ctx.lineTo(7, 0);   ctx.lineTo(1, 6);  ctx.lineTo(1, 3);
-    ctx.lineTo(-6, 3);  ctx.closePath();
-    ctx.fill(); ctx.stroke();
-    ctx.restore();
-
+    ctx.strokeStyle = "#d9f5c6"; ctx.lineWidth = 1.5; rr(bx, by, bw, bh, 3); ctx.stroke();
     ctx.restore();
   });
 }
 
 function renderIceBattle(s){
-  const W = s.arena_w || 800;
-  const H = s.arena_h || 600;
-  const cx = s.arena_cx || 400;
-  const cy = s.arena_cy || 350;
-  const rad = s.ice_radius || 312;
-  const iceScaleY = 0.66;
-  const tick = s.tick || 0;
+  if(!s || !canvas || !ctx) return;
+  const W = s.arena_w || 800, H = s.arena_h || 600;
+  const cx = s.arena_cx || 400, cy = s.arena_cy || 332;
+  const rad = s.ice_radius || 312, iceScaleY = 0.66, tick = s.tick || 0;
 
   ctx.save();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  const cw = canvas.width || W;
-  const ch = canvas.height || H;
+  const cw = canvas.width || W, ch = canvas.height || H;
   ctx.scale(cw / W, ch / H);
 
-  // 1. Arctic ocean & circular glossy ice arena
   _ibDrawOceanAndIce(W, H, cx, cy, rad, tick);
 
-  // 2. Collect server FX events
-  if(tick !== _ibLastTick){
-    _ibLastTick = tick;
-    for(const ev of (s.fx_events || [])){
-      if(ev.type === "iron_slam" || ev.type === "water_splash" || ev.type === "ko_splash" || ev.type === "bump_spark"){
-        _ibFxPool.push({ ...ev, life: 24, maxLife: 24 });
-      }
-    }
+  for(const bp of (s.bomb_pickups || [])){
+    const bx = bp.x + bp.size / 2;
+    const by = cy + (bp.y + bp.size / 2 - cy) * iceScaleY;
+    _ibDrawBombSprite(bx, by, 12, Math.sin(tick * 0.1 + bx) * 10);
   }
 
-  // 3. Target warning shadows on ice (before players so characters render on top)
-  const irons = s.falling_irons || [];
-  for(const iron of irons){
-    const tx = iron.x, ty = cy + (iron.y - cy) * iceScaleY;
-    const prog = iron.progress || 0;
-    const r = iron.radius || 46;
-    ctx.save();
-    ctx.fillStyle = `rgba(255,45,130,${(0.18 + prog * 0.35).toFixed(2)})`;
-    ctx.beginPath();
-    ctx.ellipse(tx, ty, r * (0.35 + prog * 0.65), r * iceScaleY * (0.35 + prog * 0.65), 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  // 4. Polar bears + players sorted by depth (y)
   Object.values(s.players || {})
     .filter(p => !p.eliminated)
     .sort((a, b) => a.y - b.y)
     .forEach(p => _ibDrawPolarBearAndRider(p, tick, cy, iceScaleY));
 
-  // 5. Descending iron weights rendered above players
-  for(const iron of irons){
-    _ibDrawFallingIron(iron, cy, iceScaleY, tick);
+  for(const tb of (s.thrown_bombs || [])){
+    const tx = tb.x;
+    const ty = cy + (tb.y - cy) * iceScaleY;
+    _ibDrawBombSprite(tx, ty, 11, tb.rot || 0);
   }
 
-  // 6. Active impact/splash FX rings
+  if(tick !== _ibLastTick){
+    _ibLastTick = tick;
+    for(const ev of (s.fx_events || [])){
+      if(ev.type === "bomb_blast" || ev.type === "bomb_ko" || ev.type === "water_splash"){
+        _ibFxPool.push({ ...ev, life: 22, maxLife: 22 });
+      }
+    }
+  }
   for(let i = _ibFxPool.length - 1; i >= 0; i--){
     const fx = _ibFxPool[i];
     const alpha = fx.life / fx.maxLife;
     const fy = cy + (fx.y - cy) * iceScaleY;
-    if(fx.type === "iron_slam"){
-      const r = (fx.radius || 46) * (1.2 - alpha * 0.5);
-      ctx.strokeStyle = `rgba(255,140,210,${alpha.toFixed(2)})`;
-      ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.ellipse(fx.x, fy, r, r * iceScaleY, 0, 0, Math.PI * 2); ctx.stroke();
-    } else if(fx.type === "water_splash" || fx.type === "ko_splash"){
-      const r = 18 + (1 - alpha) * 44;
-      ctx.strokeStyle = `rgba(185,230,255,${alpha.toFixed(2)})`;
-      ctx.lineWidth = 3.5;
-      ctx.beginPath(); ctx.ellipse(fx.x, fy, r, r * iceScaleY, 0, 0, Math.PI * 2); ctx.stroke();
-    } else if(fx.type === "bump_spark"){
-      ctx.fillStyle = `rgba(255,245,130,${alpha.toFixed(2)})`;
-      ctx.beginPath(); ctx.arc(fx.x, fy, 8 * alpha + 2, 0, Math.PI * 2); ctx.fill();
-    }
+    ctx.strokeStyle = fx.type === "bomb_ko" ? `rgba(255,60,60,${alpha.toFixed(2)})` : `rgba(255,215,90,${alpha.toFixed(2)})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.ellipse(fx.x, fy, 36*(1.3-alpha), 24*(1.3-alpha), 0, 0, Math.PI * 2); ctx.stroke();
     fx.life -= 1;
     if(fx.life <= 0) _ibFxPool.splice(i, 1);
   }
 
-  // Special item: Lightning Beam pickup on the ice
-  if(s.beam_pickup){
-    const bx = s.beam_pickup.x;
-    const by = cy + (s.beam_pickup.y - cy) * iceScaleY;
-    const pulse = 1 + Math.sin(tick * 0.16) * 0.15;
-    ctx.save();
-    ctx.translate(bx, by);
-    ctx.scale(pulse, pulse);
-    const bg = ctx.createRadialGradient(0, 0, 4, 0, 0, 26);
-    bg.addColorStop(0, "rgba(255,235,60,0.85)");
-    bg.addColorStop(1, "rgba(255,200,0,0)");
-    ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI*2); ctx.fill();
-    ctx.fillStyle = "#ffe63b"; ctx.strokeStyle = "#3a1e00"; ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(4, -14); ctx.lineTo(-7, 1); ctx.lineTo(1, 1);
-    ctx.lineTo(-4, 14); ctx.lineTo(8, -2); ctx.lineTo(0, -2);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.restore();
-  }
-
-  // Special item: Cursed Weight floating above holder
-  if(s.weight_holder && s.players && s.players[s.weight_holder]){
-    const hp = s.players[s.weight_holder];
-    const hpx = hp.x + hp.size / 2;
-    const hpy = cy + (hp.y + hp.size / 2 - cy) * iceScaleY - 46;
-    const secs = Math.max(0, Math.ceil((s.weight_timer || 0) / 60));
-    ctx.save();
-    ctx.fillStyle = "#4d525c"; ctx.strokeStyle = "#111"; ctx.lineWidth = 2;
-    rr(hpx - 11, hpy - 14, 22, 18, 4); ctx.fill(); ctx.stroke();
-    ctx.font = "900 12px Arial Black, sans-serif";
-    ctx.textAlign = "center"; ctx.fillStyle = "#ff5e5e";
-    ctx.fillText(`⚖️ ${secs}s`, hpx, hpy - 18);
-    ctx.restore();
-  }
-
-  // Rescue prompt when falling off the rink
   const fallingSet = new Set(s.falling_pids || []);
   if(fallingSet.has(S.playerId)){
     ctx.save();
     ctx.font = "900 22px 'Arial Black', sans-serif";
-    ctx.textAlign = "center";
-    ctx.lineWidth = 5; ctx.strokeStyle = "#1a0800";
+    ctx.textAlign = "center"; ctx.lineWidth = 5; ctx.strokeStyle = "#1a0800";
     ctx.strokeText("TAP JUMP / ACTION TO CLIMB BACK!", W/2, H - 24);
     ctx.fillStyle = "#ffe042";
     ctx.fillText("TAP JUMP / ACTION TO CLIMB BACK!", W/2, H - 24);
     ctx.restore();
   }
 
-  // 7. Top Crash Bash HUD
   _ibDrawHudTop(s, W);
   ctx.restore();
 }

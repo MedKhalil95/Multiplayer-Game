@@ -1,27 +1,22 @@
 # game4_icebattle.py  –  Ice Battle / Polar Panic  (headless)
 #
-# Crash Bash 'Polar Panic' (Polar Push) ice-floe elimination game:
-#   • 2–4 players (Free-for-All or 2v2 Teams) riding polar bears on a circular
-#     slippery ice platform surrounded by freezing ocean water.
-#   • Energy bar (0..100) replaces HP: charging/ramming consumes energy and
-#     regenerates over time.
-#   • Character charge differences:
-#       - Agile/light skins ("bandicoot", "dino", "classic"): smaller,
-#         lower-cost pushes (~26-30 energy, quick recovery).
-#       - Heavy skins ("doctor", "koala"): larger, heavier pushes (~82-86 energy,
-#         longer recovery).
-#   • Falling off the arena ELIMINATES you (no respawn; last player/team
-#     standing wins).
-#   • Teetering/adhering on the edge: mash Action/Jump while holding toward
-#     the ice to pull back; fails if launched too fast or stunned by lightning.
-#   • Falling bombs/irons from above are removed; keeps Cursed Weight &
-#     Lightning beam special items.
-#   • Match timer = 1:30 (90s / 5400 ticks). At 00:00 if multiple players/teams
-#     remain, highest energy wins.
-
+# Bomb-weapon Polar Panic mode:
+#   • Bombs spawn rapidly right from match start; walking over one picks it up.
+#   • Pressing Action/Jump throws the bomb in your facing/aim direction.
+#   • Hitting an opponent with a thrown bomb:
+#       - First hit: strips their polar bear mount (has_bear = False) and makes
+#         them much slower than mounted players.
+#       - Second hit (already bearless): eliminates them immediately!
+#   • Falling off the ice rink eliminates you (with edge-teetering recovery).
+#   • Weight & storm/lightning items are removed for now.
+#   • 01:30 countdown timer; last player/team standing wins early, or highest
+#     remaining energy/score at 00:00 (ties marked is_tie=True).
 import math
 import random
-from base_game import BaseHeadlessGame, InputState
+try:
+    from base_game import BaseHeadlessGame, InputState
+except ModuleNotFoundError:
+    from games.base_game import BaseHeadlessGame, InputState
 
 ARENA_CX             = 400.0
 ARENA_CY             = 332.0
@@ -31,21 +26,29 @@ MATCH_DURATION_SECS  = 90
 MATCH_DURATION_TICKS = MATCH_DURATION_SECS * 60
 
 ENERGY_MAX           = 100.0
-ENERGY_REGEN         = 0.55
+ENERGY_REGEN         = 0.65
 PLAYER_SIZE          = 36
-ICE_ACCEL            = 0.44
-ICE_FRICTION         = 0.962
-MAX_SPEED            = 6.4
 
-DASH_COOLDOWN_TICKS  = 34
-DASH_ACTIVE_TICKS    = 14
+BEAR_ACCEL           = 0.48
+BEAR_FRICTION        = 0.962
+BEAR_MAX_SPEED       = 6.6
+FOOT_ACCEL           = 0.28
+FOOT_FRICTION        = 0.945
+FOOT_MAX_SPEED       = 3.8
+
+BOMB_PICKUP_SIZE     = 28
+BOMB_THROW_SPEED     = 13.5
+BOMB_HIT_RADIUS      = 34.0
+BOMB_MAX_PICKUPS     = 2
+BOMB_SPAWN_LO        = 180
+BOMB_SPAWN_HI        = 300
+THROW_COOLDOWN_TICKS = 16
+
 TEETER_TICKS         = 54
 TEETER_PULL_SPEED    = 4.6
 FAST_FALL_SPEED      = 12.8
-LIGHTNING_STUN_TICKS = 42
-WEIGHT_HOLD_TICKS    = 660
-BEAM_SPAWN_TICKS     = 540
-
+DASH_ACTIVE_TICKS = 14
+DASH_COOLDOWN_TICKS = 36
 SKIN_CHARGE_PROFILES = {
     "bandicoot": (26.0,  8.6,  8.2, 12),
     "dino":      (28.0,  9.0,  8.6, 12),
@@ -89,14 +92,17 @@ class IcePlayer:
         self.dir_y       = 0.0
         self.facing      = "right" if self.dir_x >= 0 else "left"
 
+        self.has_bear    = True
+        self.held_bomb   = False
+        self.bomb_hits   = 0
         self.energy      = ENERGY_MAX
         self.eliminated  = False
         self.dash_cd     = 0
         self.dash_timer  = 0
+        self.throw_cd    = 0
         self.stun_ticks  = 0
         self.teeter_left = 0
         self.teeter_fail = False
-        self.last_hitter = None
 
     @property
     def cx(self) -> float: return self.x + self.size / 2
@@ -122,16 +128,57 @@ class IcePlayer:
             "vy":          round(self.vy, 2),
             "size":        self.size,
             "facing":      self.facing,
+            "has_bear":    self.has_bear,
+            "held_bomb":   self.held_bomb,
+            "bomb_hits":   self.bomb_hits,
             "energy":      round(self.energy, 1),
             "max_energy":  ENERGY_MAX,
             "charge_cost": cost,
-            "score":       int(round(self.energy)),
+            "score":       int(round(self.energy)) + (25 if self.has_bear else 0),
             "eliminated":  self.eliminated,
             "is_dashing":  self.dash_timer > 0,
             "dash_ready":  (self.dash_cd <= 0) and (self.energy >= cost) and (self.stun_ticks == 0),
             "teetering":   self.teeter_left > 0,
             "teeter_fail": self.teeter_fail,
             "stunned":     self.stun_ticks > 0,
+        }
+
+
+class BombPickup:
+    _ctr = 0
+
+    def __init__(self, x: float, y: float):
+        BombPickup._ctr += 1
+        self.bomb_id = f"ibp_{BombPickup._ctr}"
+        self.x = x
+        self.y = y
+        self.size = BOMB_PICKUP_SIZE
+
+    def to_dict(self) -> dict:
+        return {"bomb_id": self.bomb_id, "x": round(self.x, 1), "y": round(self.y, 1), "size": self.size}
+
+
+class ThrownBomb:
+    _ctr = 0
+
+    def __init__(self, owner_id: str, x: float, y: float, vx: float, vy: float):
+        ThrownBomb._ctr += 1
+        self.thrown_id = f"ibt_{ThrownBomb._ctr}"
+        self.owner_id  = owner_id
+        self.x = x
+        self.y = y
+        self.vx = vx
+        self.vy = vy
+        self.rot = 0.0
+        self.life = 90
+
+    def to_dict(self) -> dict:
+        return {
+            "thrown_id": self.thrown_id,
+            "owner_id":  self.owner_id,
+            "x":         round(self.x, 1),
+            "y":         round(self.y, 1),
+            "rot":       round(self.rot, 1),
         }
 
 
@@ -157,16 +204,16 @@ class IceBattleGame(BaseHeadlessGame):
             skin     = cfg_skins.get(pid, DEFAULT_SKINS[(slot_num - 1) % len(DEFAULT_SKINS)])
             self.players[pid] = IcePlayer(pid, slot_num, color, name, skin)
 
+        self.bomb_pickups: list[BombPickup] = []
+        self.thrown_bombs: list[ThrownBomb] = []
+        self._bomb_cd = random.randint(BOMB_SPAWN_LO, BOMB_SPAWN_HI)
+
         self._fx_events: list[dict] = []
         self._ticks_remaining  = MATCH_DURATION_TICKS
         self._winner_display: str | None = None
 
-        self.weight_holder: str | None = None
-        self.weight_timer: int = 0
-        self.weight_cd: int = 360
-
-        self.beam_pickup: dict | None = None
-        self.beam_cd: int = 300
+        # Seed bombs immediately when the game starts
+        self._spawn_bomb()
 
     def _same_team(self, pid_a: str, pid_b: str) -> bool:
         if not self.team_mode:
@@ -176,17 +223,24 @@ class IceBattleGame(BaseHeadlessGame):
                 return True
         return False
 
+    def _spawn_bomb(self):
+        if len(self.bomb_pickups) >= BOMB_MAX_PICKUPS:
+            return
+        ang = random.uniform(0, math.tau)
+        r = math.sqrt(random.random()) * (ICE_RADIUS * 0.72)
+        bx = ARENA_CX + math.cos(ang) * r - BOMB_PICKUP_SIZE / 2
+        by = ARENA_CY + math.sin(ang) * r - BOMB_PICKUP_SIZE / 2
+        self.bomb_pickups.append(BombPickup(bx, by))
+
     def _eliminate_player(self, p: IcePlayer, reason: str):
         if p.eliminated:
             return
         p.eliminated = True
         p.teeter_left = 0
+        p.held_bomb = False
         p.energy = 0.0
-        if self.weight_holder == p.player_id:
-            self.weight_holder = None
-            self.weight_cd = 240
         self._fx_events.append({
-            "type": "water_splash",
+            "type": "water_splash" if reason != "bomb_ko" else "bomb_ko",
             "x": round(p.cx, 1),
             "y": round(p.cy, 1),
             "color": p.color,
@@ -201,49 +255,20 @@ class IceBattleGame(BaseHeadlessGame):
         self._fx_events = []
         self._ticks_remaining = max(0, self._ticks_remaining - 1)
 
-        if self.weight_holder is None:
-            self.weight_cd -= 1
-            if self.weight_cd <= 0:
-                alive_list = [p for p in self.players.values() if not p.eliminated]
-                if alive_list:
-                    holder = random.choice(alive_list)
-                    self.weight_holder = holder.player_id
-                    self.weight_timer = WEIGHT_HOLD_TICKS
-                    self._fx_events.append({"type": "weight_curse", "x": round(holder.cx, 1), "y": round(holder.cy, 1)})
-        else:
-            holder = self.players.get(self.weight_holder)
-            if not holder or holder.eliminated:
-                self.weight_holder = None
-                self.weight_cd = 300
-            else:
-                self.weight_timer -= 1
-                if self.weight_timer <= 0:
-                    self._eliminate_player(holder, "weight")
-                    self.weight_holder = None
-                    self.weight_cd = 360
+        # Rapid bomb spawning right from start
+        self._bomb_cd -= 1
+        if self._bomb_cd <= 0:
+            self._spawn_bomb()
+            self._bomb_cd = random.randint(BOMB_SPAWN_LO, BOMB_SPAWN_HI)
 
-        if self.beam_pickup is None:
-            self.beam_cd -= 1
-            if self.beam_cd <= 0:
-                ang = random.uniform(0, math.tau)
-                r = random.uniform(30, ICE_RADIUS * 0.62)
-                self.beam_pickup = {
-                    "x": round(ARENA_CX + math.cos(ang) * r, 1),
-                    "y": round(ARENA_CY + math.sin(ang) * r, 1),
-                    "ttl": 480,
-                }
-                self.beam_cd = BEAM_SPAWN_TICKS
-        else:
-            self.beam_pickup["ttl"] -= 1
-            if self.beam_pickup["ttl"] <= 0:
-                self.beam_pickup = None
-
+        # 1. Player movement, bomb pickup/throw, charge & teetering
         for pid, p in self.players.items():
             if p.eliminated:
                 continue
 
             if p.dash_cd > 0:    p.dash_cd -= 1
             if p.dash_timer > 0: p.dash_timer -= 1
+            if p.throw_cd > 0:   p.throw_cd -= 1
             if p.stun_ticks > 0: p.stun_ticks -= 1
 
             p.energy = min(ENERGY_MAX, p.energy + ENERGY_REGEN)
@@ -265,7 +290,6 @@ class IceBattleGame(BaseHeadlessGame):
                 to_center_y = ARENA_CY - p.cy
                 dist_c = math.hypot(to_center_x, to_center_y) or 1.0
                 nx_in, ny_in = to_center_x / dist_c, to_center_y / dist_c
-
                 holding_inward = (dx * nx_in + dy * ny_in) > 0.25
                 if (not p.teeter_fail) and p.stun_ticks == 0 and (inp.action or inp.jump) and holding_inward:
                     p.x += nx_in * (TEETER_PULL_SPEED * 2.1)
@@ -280,39 +304,105 @@ class IceBattleGame(BaseHeadlessGame):
                     self._eliminate_player(p, "ringout")
                 continue
 
+            # Pick up nearby bomb if not already holding one
+            if not p.held_bomb:
+                kept = []
+                picked = False
+                for bp in self.bomb_pickups:
+                    bcx = bp.x + bp.size / 2
+                    bcy = bp.y + bp.size / 2
+                    if not picked and math.hypot(p.cx - bcx, p.cy - bcy) < (p.size * 0.65 + bp.size * 0.5):
+                        p.held_bomb = True
+                        picked = True
+                        self._fx_events.append({"type": "bomb_pickup", "x": round(p.cx, 1), "y": round(p.cy, 1)})
+                    else:
+                        kept.append(bp)
+                self.bomb_pickups = kept
+
+            # Action throws held bomb; otherwise charges/rams if mounted & ready
+            if inp.action and p.held_bomb and p.throw_cd == 0 and p.stun_ticks == 0:
+                p.held_bomb = False
+                p.throw_cd = THROW_COOLDOWN_TICKS
+                tb = ThrownBomb(
+                    p.player_id,
+                    p.cx + p.dir_x * 18,
+                    p.cy + p.dir_y * 18,
+                    p.dir_x * BOMB_THROW_SPEED,
+                    p.dir_y * BOMB_THROW_SPEED,
+                )
+                self.thrown_bombs.append(tb)
+                self._fx_events.append({"type": "bomb_throw", "x": round(p.cx, 1), "y": round(p.cy, 1)})
+            else:
+                cost, impulse, _, _ = p.charge_profile
+                if (inp.action or inp.jump) and p.has_bear and p.dash_cd == 0 and p.stun_ticks == 0 and p.energy >= cost:
+                    p.energy -= cost
+                    p.vx += p.dir_x * impulse
+                    p.vy += p.dir_y * impulse
+                    p.dash_timer = DASH_ACTIVE_TICKS
+                    p.dash_cd = DASH_COOLDOWN_TICKS
+
+            accel = BEAR_ACCEL if p.has_bear else FOOT_ACCEL
+            fric = BEAR_FRICTION if p.has_bear else FOOT_FRICTION
+            max_spd = BEAR_MAX_SPEED if p.has_bear else FOOT_MAX_SPEED
+
             if mag > 0 and p.stun_ticks == 0:
-                p.vx += dx * ICE_ACCEL
-                p.vy += dy * ICE_ACCEL
-
-            if self.beam_pickup and math.hypot(p.cx - self.beam_pickup["x"], p.cy - self.beam_pickup["y"]) < 42:
-                p.energy = ENERGY_MAX
-                for opid, op in self.players.items():
-                    if opid != pid and not op.eliminated and not self._same_team(pid, opid):
-                        op.stun_ticks = LIGHTNING_STUN_TICKS
-                        op.energy = max(0.0, op.energy - 18.0)
-                self._fx_events.append({"type": "lightning_beam", "x": round(p.cx, 1), "y": round(p.cy, 1), "color": p.color})
-                self.beam_pickup = None
-
-            cost, impulse, _, _ = p.charge_profile
-            if (inp.action or inp.jump) and p.dash_cd == 0 and p.stun_ticks == 0 and p.energy >= cost:
-                p.energy -= cost
-                p.vx += p.dir_x * impulse
-                p.vy += p.dir_y * impulse
-                p.dash_timer = DASH_ACTIVE_TICKS
-                p.dash_cd = DASH_COOLDOWN_TICKS
-                self._fx_events.append({"type": "dash_puff", "x": round(p.cx, 1), "y": round(p.cy, 1)})
+                p.vx += dx * accel
+                p.vy += dy * accel
 
             spd = math.hypot(p.vx, p.vy)
-            cap = MAX_SPEED * 2.15 if p.dash_timer > 0 else MAX_SPEED * 1.5
+            cap = max_spd * (2.0 if p.dash_timer > 0 else 1.35)
             if spd > cap:
                 p.vx = p.vx / spd * cap
                 p.vy = p.vy / spd * cap
 
             p.x += p.vx
             p.y += p.vy
-            p.vx *= ICE_FRICTION
-            p.vy *= ICE_FRICTION
+            p.vx *= fric
+            p.vy *= fric
 
+        # 2. Thrown bombs physics & hits
+        active_bombs = []
+        for tb in self.thrown_bombs:
+            tb.x += tb.vx
+            tb.y += tb.vy
+            tb.rot = (tb.rot + 16.0) % 360.0
+            tb.life -= 1
+            if tb.life <= 0:
+                continue
+
+            hit_player = None
+            for pid, p in self.players.items():
+                if p.eliminated or pid == tb.owner_id:
+                    continue
+                if self._same_team(tb.owner_id, pid):
+                    continue
+                if math.hypot(p.cx - tb.x, p.cy - tb.y) <= BOMB_HIT_RADIUS:
+                    hit_player = p
+                    break
+
+            if hit_player:
+                hit_player.bomb_hits += 1
+                self._fx_events.append({
+                    "type": "bomb_blast",
+                    "x": round(hit_player.cx, 1),
+                    "y": round(hit_player.cy, 1),
+                    "color": hit_player.color,
+                })
+                if hit_player.has_bear:
+                    # First hit: lose polar bear mount & become much slower!
+                    hit_player.has_bear = False
+                    hit_player.held_bomb = False
+                    hit_player.stun_ticks = 22
+                    hit_player.vx *= 0.25
+                    hit_player.vy *= 0.25
+                else:
+                    # Second hit (already bearless): die immediately!
+                    self._eliminate_player(hit_player, "bomb_ko")
+            else:
+                active_bombs.append(tb)
+        self.thrown_bombs = active_bombs
+
+        # 3. Collisions between players
         alive_pids = [pid for pid, p in self.players.items() if not p.eliminated]
         for i in range(len(alive_pids)):
             for j in range(i + 1, len(alive_pids)):
@@ -329,42 +419,19 @@ class IceBattleGame(BaseHeadlessGame):
                     pa.y -= ny * overlap
                     pb.x += nx * overlap
                     pb.y += ny * overlap
-
                     same = self._same_team(pa.player_id, pb.player_id)
                     _, _, kb_a, stun_a = pa.charge_profile
                     _, _, kb_b, stun_b = pb.charge_profile
-                    a_dash = pa.dash_timer > 0
-                    b_dash = pb.dash_timer > 0
-
-                    push_ab = (kb_a if a_dash else 3.8) if not same else 2.0
-                    push_ba = (kb_b if b_dash else 3.8) if not same else 2.0
-
-                    pb.vx += nx * push_ab
-                    pb.vy += ny * push_ab
-                    pa.vx -= nx * push_ba
-                    pa.vy -= ny * push_ba
-
-                    if a_dash and not b_dash and not same:
+                    push_ab = (kb_a if pa.dash_timer > 0 else 3.6) if not same else 2.0
+                    push_ba = (kb_b if pb.dash_timer > 0 else 3.6) if not same else 2.0
+                    pb.vx += nx * push_ab; pb.vy += ny * push_ab
+                    pa.vx -= nx * push_ba; pa.vy -= ny * push_ba
+                    if pa.dash_timer > 0 and pb.dash_timer == 0 and not same:
                         pb.stun_ticks = stun_a
-                        pb.last_hitter = pa.player_id
-                    elif b_dash and not a_dash and not same:
+                    elif pb.dash_timer > 0 and pa.dash_timer == 0 and not same:
                         pa.stun_ticks = stun_b
-                        pa.last_hitter = pb.player_id
 
-                    if not same:
-                        if self.weight_holder == pa.player_id:
-                            self.weight_holder = pb.player_id
-                            self._fx_events.append({"type": "weight_pass", "x": round(pb.cx, 1), "y": round(pb.cy, 1)})
-                        elif self.weight_holder == pb.player_id:
-                            self.weight_holder = pa.player_id
-                            self._fx_events.append({"type": "weight_pass", "x": round(pa.cx, 1), "y": round(pa.cy, 1)})
-
-                    self._fx_events.append({
-                        "type": "bump_spark",
-                        "x": round((pa.cx + pb.cx) * 0.5, 1),
-                        "y": round((pa.cy + pb.cy) * 0.5, 1),
-                    })
-
+        # 4. Edge teetering / ring-out elimination
         for p in self.players.values():
             if p.eliminated:
                 continue
@@ -376,8 +443,8 @@ class IceBattleGame(BaseHeadlessGame):
                 else:
                     p.teeter_left = TEETER_TICKS
                     p.teeter_fail = False
-                    self._fx_events.append({"type": "falling_warn", "x": round(p.cx, 1), "y": round(p.cy, 1), "color": p.color})
 
+        # 5. Early last-standing win check
         if self.team_mode and self.teams_cfg:
             alive_teams = [
                 tid for tid, members in self.teams_cfg.items()
@@ -404,6 +471,7 @@ class IceBattleGame(BaseHeadlessGame):
                     self._winner_display = "Draw!"
                     self._end_game(winner=None)
 
+        # 6. Timeout at 00:00 → highest score/energy (ties = Draw / Tie voice)
         if not self._over and self._ticks_remaining <= 0:
             self._finish_timeout()
 
@@ -413,8 +481,8 @@ class IceBattleGame(BaseHeadlessGame):
         if self.team_mode and self.teams_cfg:
             team_scores = {
                 tid: sum(
-                    self.players[m].energy for m in members
-                    if m in self.players and not self.players[m].eliminated
+                    self.players[m].energy + (25 if self.players[m].has_bear else 0)
+                    for m in members if m in self.players and not self.players[m].eliminated
                 )
                 for tid, members in self.teams_cfg.items()
             }
@@ -423,23 +491,24 @@ class IceBattleGame(BaseHeadlessGame):
             if len(winners) == 1:
                 wt = winners[0]
                 names = [self._names.get(m, self.players[m].name) for m in self.teams_cfg[wt] if m in self.players]
-                self._winner_display = f"{' & '.join(names)} WIN! ({int(round(best))} NRG)"
+                self._winner_display = f"{' & '.join(names)} WIN! ({int(round(best))} pts)"
                 self._end_game(winner=wt)
             else:
-                self._winner_display = f"Draw! ({int(round(best))} NRG)"
+                self._winner_display = f"Draw! ({int(round(best))} pts)"
                 self._end_game(winner=None)
         else:
             alive_now = [p for p in self.players.values() if not p.eliminated]
             if alive_now:
-                best = max(p.energy for p in alive_now)
-                winners = [p for p in alive_now if p.energy == best]
+                scores = {p.player_id: p.energy + (25 if p.has_bear else 0) for p in alive_now}
+                best = max(scores.values(), default=0.0)
+                winners = [pid for pid, sc in scores.items() if sc == best]
                 if len(winners) == 1:
-                    wp = winners[0].player_id
+                    wp = winners[0]
                     name = self._names.get(wp, self.players[wp].name)
-                    self._winner_display = f"{name} WINS! ({int(round(best))} NRG)"
+                    self._winner_display = f"{name} WINS! ({int(round(best))} pts)"
                     self._end_game(winner=wp)
                 else:
-                    self._winner_display = f"Draw! ({int(round(best))} NRG)"
+                    self._winner_display = f"Draw! ({int(round(best))} pts)"
                     self._end_game(winner=None)
             else:
                 self._winner_display = "Draw!"
@@ -453,15 +522,15 @@ class IceBattleGame(BaseHeadlessGame):
             teams_state = {}
             for tid, members in self.teams_cfg.items():
                 valid_members = [m for m in members if m in self.players]
-                team_energy = sum(
-                    self.players[m].energy for m in valid_members
-                    if not self.players[m].eliminated
+                team_score = sum(
+                    self.players[m].energy + (25 if self.players[m].has_bear else 0)
+                    for m in valid_members if not self.players[m].eliminated
                 )
                 teams_state[tid] = {
                     "team_id":    tid,
                     "color":      TEAM_COLORS.get(tid, "#888"),
                     "member_ids": valid_members,
-                    "score":      int(round(team_energy)),
+                    "score":      int(round(team_score)),
                 }
 
         return {
@@ -473,11 +542,10 @@ class IceBattleGame(BaseHeadlessGame):
             "arena_cx":       ARENA_CX,
             "arena_cy":       ARENA_CY,
             "ice_radius":     ICE_RADIUS,
+            "bomb_pickups":   [b.to_dict() for b in self.bomb_pickups],
+            "thrown_bombs":   [t.to_dict() for t in self.thrown_bombs],
             "charge_meter":   {pid: round(p.energy, 1) for pid, p in self.players.items()},
             "falling_pids":   [pid for pid, p in self.players.items() if (not p.eliminated and p.teeter_left > 0)],
-            "weight_holder":  self.weight_holder,
-            "weight_timer":   self.weight_timer,
-            "beam_pickup":    self.beam_pickup,
             "fx_events":      self._fx_events,
             "time_remaining": round(secs_left, 2),
             "duration_secs":  MATCH_DURATION_SECS,

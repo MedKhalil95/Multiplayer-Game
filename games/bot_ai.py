@@ -413,15 +413,16 @@ class IceBattleBot(BotAI):
         d_enemy = dist(mx, my, tx, ty)
         dz = {"easy": 18, "medium": 10, "hard": 4}.get(self.difficulty, 10)
         dash_dist = {"easy": 95, "medium": 135, "hard": 165}.get(self.difficulty, 135)
+        if me.get("held_bomb"):
+            throw_act = d_enemy < 260
+            return InputState(self.bot_id, left=tx < mx-dz, right=tx > mx+dz, up=ty < my-dz, down=ty > my+dz, action=throw_act)
+        bombs = state.get("bomb_pickups", [])
+        if bombs:
+            nb = min(bombs, key=lambda b: dist(mx, my, b["x"]+b["size"]/2, b["y"]+b["size"]/2))
+            bx, by = nb["x"]+nb["size"]/2, nb["y"]+nb["size"]/2
+            return InputState(self.bot_id, left=bx < mx-dz, right=bx > mx+dz, up=by < my-dz, down=by > my+dz, action=False)
         dash = bool(me.get("dash_ready") and d_enemy < dash_dist and d_center < rad * 0.65)
-        return InputState(
-            self.bot_id,
-            left   = tx < mx - dz,
-            right  = tx > mx + dz,
-            up     = ty < my - dz,
-            down   = ty > my + dz,
-            action = dash,
-        )
+        return InputState(self.bot_id, left=tx < mx-dz, right=tx > mx+dz, up=ty < my-dz, down=ty > my+dz, action=dash)
 
 
 # ── factory ────────────────────────────────────────────────────────────

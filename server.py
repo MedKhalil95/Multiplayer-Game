@@ -23,6 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent / "games"))
 from games.game_factory import GameFactory, BotFactory, InputState
 
@@ -794,6 +795,11 @@ def stream(room_id: str):
         generate(), media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@app.get("/sw.js")
+def sw():
+    return Response("", media_type="application/javascript", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/")
