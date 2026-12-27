@@ -11,6 +11,7 @@
 #   • Weight & storm/lightning items are removed for now.
 #   • 01:30 countdown timer; last player/team standing wins early, or highest
 #     remaining energy/score at 00:00 (ties marked is_tie=True).
+
 import math
 import random
 try:
@@ -137,7 +138,7 @@ class IcePlayer:
             "score":       int(round(self.energy)) + (25 if self.has_bear else 0),
             "eliminated":  self.eliminated,
             "is_dashing":  self.dash_timer > 0,
-            "dash_ready":  (self.dash_cd <= 0) and (self.energy >= cost) and (self.stun_ticks == 0),
+            "dash_ready":  (self.dash_cd <= 0) and (self.energy >= (cost if self.has_bear else max(12.0, cost * 0.5))) and (self.stun_ticks == 0),
             "teetering":   self.teeter_left > 0,
             "teeter_fail": self.teeter_fail,
             "stunned":     self.stun_ticks > 0,
@@ -334,12 +335,24 @@ class IceBattleGame(BaseHeadlessGame):
                 self._fx_events.append({"type": "bomb_throw", "x": round(p.cx, 1), "y": round(p.cy, 1)})
             else:
                 cost, impulse, _, _ = p.charge_profile
-                if (inp.action or inp.jump) and p.has_bear and p.dash_cd == 0 and p.stun_ticks == 0 and p.energy >= cost:
-                    p.energy -= cost
-                    p.vx += p.dir_x * impulse
-                    p.vy += p.dir_y * impulse
+                if p.has_bear:
+                    hit_cost = cost
+                    hit_impulse = impulse
+                else:
+                    # Bearless hit-dash: lower energy cost, half the impulse/speed boost of bear riders
+                    hit_cost = max(12.0, cost * 0.5)
+                    hit_impulse = impulse * 0.5
+                if (inp.action or inp.jump) and p.dash_cd == 0 and p.stun_ticks == 0 and p.energy >= hit_cost:
+                    p.energy -= hit_cost
+                    p.vx += p.dir_x * hit_impulse
+                    p.vy += p.dir_y * hit_impulse
                     p.dash_timer = DASH_ACTIVE_TICKS
                     p.dash_cd = DASH_COOLDOWN_TICKS
+                    self._fx_events.append({
+                        "type": "dash_puff" if p.has_bear else "foot_hit_dash",
+                        "x": round(p.cx, 1),
+                        "y": round(p.cy, 1),
+                    })
 
             accel = BEAR_ACCEL if p.has_bear else FOOT_ACCEL
             fric = BEAR_FRICTION if p.has_bear else FOOT_FRICTION
@@ -422,8 +435,10 @@ class IceBattleGame(BaseHeadlessGame):
                     same = self._same_team(pa.player_id, pb.player_id)
                     _, _, kb_a, stun_a = pa.charge_profile
                     _, _, kb_b, stun_b = pb.charge_profile
-                    push_ab = (kb_a if pa.dash_timer > 0 else 3.6) if not same else 2.0
-                    push_ba = (kb_b if pb.dash_timer > 0 else 3.6) if not same else 2.0
+                    base_ab = (kb_a * (1.0 if pa.has_bear else 0.5)) if pa.dash_timer > 0 else (3.6 if pa.has_bear else 2.0)
+                    base_ba = (kb_b * (1.0 if pb.has_bear else 0.5)) if pb.dash_timer > 0 else (3.6 if pb.has_bear else 2.0)
+                    push_ab = base_ab if not same else 1.6
+                    push_ba = base_ba if not same else 1.6
                     pb.vx += nx * push_ab; pb.vy += ny * push_ab
                     pa.vx -= nx * push_ba; pa.vy -= ny * push_ba
                     if pa.dash_timer > 0 and pb.dash_timer == 0 and not same:
