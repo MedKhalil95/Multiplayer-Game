@@ -1698,144 +1698,364 @@ function drawPlayerLabel(p, overrideY){
 }
 
 function renderCrashBash(s){
-  const W = s.arena_w || 800, H = s.arena_h || 600;
-  const tick = S.lastState?.tick || s.tick || 0;
+  const W=s.arena_w, H=s.arena_h;
+  ctx.fillStyle="#0a0a14"; ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle="#2a2a3d"; ctx.lineWidth=8; ctx.strokeRect(4,4,W-8,H-8);
 
-  ctx.save();
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  const cw = canvas.width || W, ch = canvas.height || H;
-  ctx.scale(cw / W, ch / H);
-
-  // 1. Dark sci-fi Crash Bash arena frame & glowing cyan rails
-  const frameGrad = ctx.createLinearGradient(0, 0, 0, H);
-  frameGrad.addColorStop(0, "#1c222d");
-  frameGrad.addColorStop(0.5, "#2b323f");
-  frameGrad.addColorStop(1, "#161a22");
-  ctx.fillStyle = frameGrad;
-  ctx.fillRect(0, 0, W, H);
-
-  const padX = 76, padY = 82;
-  const rw = W - padX * 2, rh = H - padY * 2;
-
-  // Outer metallic bevel border
-  ctx.fillStyle = "#3c4554";
-  rr(padX - 18, padY - 18, rw + 36, rh + 36, 18);
-  ctx.fill();
-
-  // Glowing cyan LED rail strips around the 4 sides
-  const railPulse = 0.72 + Math.sin(tick * 0.08) * 0.18;
-  ctx.fillStyle = `rgba(45, 225, 255, ${railPulse.toFixed(2)})`;
-  ctx.fillRect(padX - 6, padY - 12, rw + 12, 8);
-  ctx.fillRect(padX - 6, padY + rh + 4, rw + 12, 8);
-  ctx.fillRect(padX - 12, padY - 6, 8, rh + 12);
-  ctx.fillRect(padX + rw + 4, padY - 6, 8, rh + 12);
-
-  // Brushed steel air-hockey / ball rink surface
-  const rinkGrad = ctx.createRadialGradient(W/2, H/2, 40, W/2, H/2, rw*0.65);
-  rinkGrad.addColorStop(0, "#aeb6c2");
-  rinkGrad.addColorStop(0.65, "#8792a3");
-  rinkGrad.addColorStop(1, "#606a7a");
-  ctx.fillStyle = rinkGrad;
-  rr(padX, padY, rw, rh, 12);
-  ctx.fill();
-
-  // Subtle corner bumper chevrons (matching image_0cd85b.jpg)
-  const drawChevron = (cx, cy, ang) => {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(ang);
-    ctx.strokeStyle = "rgba(25,30,38,0.65)";
-    ctx.lineWidth = 4;
-    for(let k = -1; k <= 1; k++){
-      ctx.beginPath();
-      ctx.moveTo(k*10 - 12, 8);
-      ctx.lineTo(k*10, -6);
-      ctx.lineTo(k*10 + 12, 8);
-      ctx.stroke();
-    }
-    ctx.restore();
-  };
-  drawChevron(padX + 115, padY + 95, -Math.PI/4);
-  drawChevron(padX + rw - 115, padY + 95, Math.PI/4);
-  drawChevron(padX + 115, padY + rh - 95, -Math.PI*0.75);
-  drawChevron(padX + rw - 115, padY + rh - 95, Math.PI*0.75);
-
-  // 2. Team stripes if 2v2
+  // Team mode: draw a slim coloured stripe along each team's two wall edges
   if(s.team_mode && s.teams){
     const TEAM_COLORS = {A:"#E05050", B:"#5080E0"};
     for(const [tid, team] of Object.entries(s.teams)){
       const tc = TEAM_COLORS[tid] || "#888";
-      ctx.save(); ctx.globalAlpha = 0.25; ctx.fillStyle = tc;
-      if(tid === "A"){ ctx.fillRect(padX, padY, rw, 6); ctx.fillRect(padX, padY, 6, rh); }
-      else { ctx.fillRect(padX, padY+rh-6, rw, 6); ctx.fillRect(padX+rw-6, padY, 6, rh); }
+      ctx.save();
+      ctx.globalAlpha = 0.18;
+      ctx.fillStyle   = tc;
+      const stripe = 4;
+      if(tid === "A"){
+        ctx.fillRect(0, 0, W, stripe);        // top wall stripe
+        ctx.fillRect(0, 0, stripe, H);        // left wall stripe
+      } else {
+        ctx.fillRect(0, H-stripe, W, stripe); // bottom wall stripe
+        ctx.fillRect(W-stripe, 0, stripe, H); // right wall stripe
+      }
       ctx.restore();
     }
   }
 
-  // 3. Goals
   for(const[pid,g] of Object.entries(s.goals||{})){
     const[gx,gy,gw,gh]=g.rect;
     ctx.fillStyle=g.color+"44"; ctx.fillRect(gx,gy,gw,gh);
     ctx.strokeStyle=g.color; ctx.lineWidth=3; ctx.strokeRect(gx,gy,gw,gh);
   }
 
-  // 4. Bumper pods / riders + skins
   for(const[pid,p] of Object.entries(s.players)){
-    const pw = p.w || p.size, ph = p.h || p.size;
-    const cx = p.x + pw/2, cy = p.y + ph/2;
-    ctx.save();
-    ctx.globalAlpha = p.eliminated ? 0.25 : 1;
-
-    // Bumper pod base
-    ctx.fillStyle = p.color || "#3ea859";
-    ctx.strokeStyle = "#171c22";
-    ctx.lineWidth = 2.5;
-    rr(p.x - 4, p.y - 4, pw + 8, ph + 8, 12);
-    ctx.fill(); ctx.stroke();
-
-    if(pid === S.playerId){
-      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5;
-      rr(p.x - 6, p.y - 6, pw + 12, ph + 12, 14);
-      ctx.stroke();
-    }
-
+    const pw = p.w || p.size;
+    const ph = p.h || p.size;
+    ctx.globalAlpha = p.eliminated ? 0.22 : 1;
+    ctx.fillStyle   = p.color;
+    rr(p.x,p.y,pw,ph,5); ctx.fill();
     if(p.skin && p.skin !== "classic" && !p.eliminated){
-      drawSkinCharacter(p.skin, p.color, cx, cy + 10, 0.72, {
-        tick, facing: p.side === "right" ? "left" : "right", showSpring: false,
+      drawSkinCharacter(p.skin, p.color, p.x + pw/2, p.y + ph/2 + 6, 0.56, {
+        tick: S.lastState?.tick || 0, facing: p.side === "right" ? "left" : "right", showSpring: false,
       });
     }
-
+    if(pid===S.playerId){
+      ctx.strokeStyle="#fff"; ctx.lineWidth=2.5; rr(p.x,p.y,pw,ph,5); ctx.stroke();
+    }
+    ctx.globalAlpha=p.eliminated?0.3:1;
     drawPlayerLabel(p);
-    ctx.fillStyle = "#ffe259";
-    ctx.font = "900 13px Arial Black, sans-serif";
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle="#fff"; ctx.font="11px sans-serif";
+    ctx.textAlign="center"; ctx.textBaseline="middle";
     const scoreVal = p.eliminated ? "OUT" : p.score;
-    const gap = 14;
-    if(p.side === "top") ctx.fillText(scoreVal, cx, p.y - gap);
-    else if(p.side === "bottom") ctx.fillText(scoreVal, cx, p.y + ph + gap);
-    else if(p.side === "left"){ ctx.textAlign = "right"; ctx.fillText(scoreVal, p.x - gap, cy); }
-    else { ctx.textAlign = "left"; ctx.fillText(scoreVal, p.x + pw + gap, cy); }
-    ctx.restore();
+    const gap = 10;
+    if(p.side === "top"){
+      ctx.fillText(scoreVal, p.x+pw/2, p.y - gap);
+    } else if(p.side === "bottom"){
+      ctx.fillText(scoreVal, p.x+pw/2, p.y + ph + gap);
+    } else if(p.side === "left"){
+      ctx.textAlign = "right";
+      ctx.fillText(scoreVal, p.x - gap, p.y + ph/2);
+    } else {
+      ctx.textAlign = "left";
+      ctx.fillText(scoreVal, p.x + pw + gap, p.y + ph/2);
+    }
+    ctx.textAlign="center"; ctx.textBaseline="alphabetic";
+    ctx.globalAlpha=1;
   }
 
-  // 5. Metallic balls with motion trail
   for(const b of s.balls||[]){
-    const cx = b.x + b.size/2, cy = b.y + b.size/2;
-    const r = b.size / 2;
-    ctx.save();
-    ctx.fillStyle = "rgba(0,0,0,0.28)";
-    ctx.beginPath(); ctx.ellipse(cx + 3, cy + 5, r, r*0.7, 0, 0, Math.PI*2); ctx.fill();
-    const bg = ctx.createRadialGradient(cx - r*0.35, cy - r*0.35, 1, cx, cy, r);
-    bg.addColorStop(0, "#ffffff");
-    bg.addColorStop(0.55, "#b9c3d1");
-    bg.addColorStop(1, "#4c5563");
-    ctx.fillStyle = bg;
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.fill();
-    ctx.strokeStyle = "#1d232b"; ctx.lineWidth = 1.6; ctx.stroke();
-    ctx.restore();
+    const cx=b.x+b.size/2, cy=b.y+b.size/2;
+    ctx.beginPath(); ctx.arc(cx,cy,b.size/2,0,Math.PI*2);
+    ctx.fillStyle="#e0e0e0"; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx-b.size*.15,cy-b.size*.15,b.size*.17,0,Math.PI*2);
+    ctx.fillStyle="#bbb"; ctx.fill();
   }
+}
+
+
+// ═══════════════════════════════════════════════════════════ TNT BATTLE (JUNGLE BASH STYLE)
+function _tntDrawJungleArena(W, H){
+  // Outer jungle foliage base
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+  bgGrad.addColorStop(0, "#1f3d18");
+  bgGrad.addColorStop(0.2, "#2f5f1e");
+  bgGrad.addColorStop(1, "#264d16");
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Upper temple back wall
+  const wallGrad = ctx.createLinearGradient(0, 0, 0, 128);
+  wallGrad.addColorStop(0, "#4c544f");
+  wallGrad.addColorStop(1, "#6b736c");
+  ctx.fillStyle = wallGrad;
+  ctx.fillRect(0, 0, W, 124);
+
+  // Wall stone seams
+  ctx.strokeStyle = "rgba(25,30,26,0.45)";
+  ctx.lineWidth = 2;
+  for(let x = 0; x < W; x += 68){
+    ctx.strokeRect(x, 0, 68, 56);
+    ctx.strokeRect(x - 24, 56, 68, 68);
+  }
+
+  // Central temple doorway & stone stairs (matching IMG_7038.jpeg)
+  const doorW = 112, doorX = W/2 - doorW/2;
+  ctx.fillStyle = "#181a19";
+  ctx.fillRect(doorX + 16, 0, doorW - 32, 72);
+  ctx.strokeStyle = "#8a918a";
+  ctx.lineWidth = 5;
+  ctx.strokeRect(doorX + 14, 0, doorW - 28, 72);
+  // Temple steps descending into grass
+  for(let i = 0; i < 5; i++){
+    const sy = 70 + i * 10;
+    const sw = doorW + i * 8;
+    ctx.fillStyle = i % 2 === 0 ? "#8e928c" : "#6f746f";
+    ctx.fillRect(W/2 - sw/2, sy, sw, 10);
+    ctx.strokeStyle = "rgba(0,0,0,0.35)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(W/2 - sw/2, sy, sw, 10);
+  }
+
+  // Lush green grassy bank surrounding the dirt pit
+  const grassGrad = ctx.createRadialGradient(W/2, H/2 + 20, 180, W/2, H/2 + 20, 480);
+  grassGrad.addColorStop(0, "#5ea829");
+  grassGrad.addColorStop(0.65, "#42851f");
+  grassGrad.addColorStop(1, "#2a5713");
+  ctx.fillStyle = grassGrad;
+  rr(18, 92, W - 36, H - 104, 48);
+  ctx.fill();
+
+  // Warm sandy dirt arena floor (matching Jungle Bash)
+  const padX = 68, padTop = 124, padBot = 46;
+  const dw = W - padX*2, dh = H - padTop - padBot;
+
+  // Darker shaded dirt border
+  ctx.fillStyle = "#6e4728";
+  rr(padX - 10, padTop - 8, dw + 20, dh + 16, 36);
+  ctx.fill();
+
+  // Main warm dirt fill
+  const dirtGrad = ctx.createRadialGradient(W/2, padTop + dh*0.54, 40, W/2, padTop + dh*0.5, dw*0.62);
+  dirtGrad.addColorStop(0, "#cb874c");
+  dirtGrad.addColorStop(0.55, "#b37039");
+  dirtGrad.addColorStop(1, "#855029");
+  ctx.fillStyle = dirtGrad;
+  rr(padX, padTop, dw, dh, 30);
+  ctx.fill();
+
+  // Sunlit patch inside the sandy arena
+  ctx.fillStyle = "rgba(255, 205, 130, 0.22)";
+  ctx.beginPath();
+  ctx.ellipse(W/2 - 20, padTop + dh*0.56, dw*0.36, dh*0.30, -0.06, 0, Math.PI*2);
+  ctx.fill();
+
+  // Jagged grass tufts overlapping the dirt pit rim
+  ctx.fillStyle = "#5aa428";
+  for(let i = 0; i < 16; i++){
+    const tx = padX + 22 + i * ((dw - 44) / 15);
+    ctx.beginPath();
+    ctx.moveTo(tx - 10, padTop - 4);
+    ctx.lineTo(tx, padTop + 10);
+    ctx.lineTo(tx + 10, padTop - 4);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(tx - 10, padTop + dh + 4);
+    ctx.lineTo(tx, padTop + dh - 10);
+    ctx.lineTo(tx + 10, padTop + dh + 4);
+    ctx.fill();
+  }
+
+  // Carved Aztec/Mayan stone ruin blocks on right & left edges
+  const drawRuinBlock = (bx, by, bw, bh) => {
+    ctx.fillStyle = "#5d625e";
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.fillStyle = "#878d86";
+    ctx.fillRect(bx, by, bw, 8);
+    ctx.strokeStyle = "#2b302b";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx, by, bw, bh);
+    ctx.strokeStyle = "#3f4440";
+    ctx.strokeRect(bx + 7, by + 11, bw - 14, bh - 18);
+  };
+  drawRuinBlock(8, 136, 48, 48);
+  drawRuinBlock(W - 58, 132, 50, 50);
+  drawRuinBlock(W - 56, 192, 46, 46);
+  drawRuinBlock(W - 122, H - 52, 62, 42);
+  drawRuinBlock(18, H - 46, 52, 36);
+
+  // Tropical pinkish-red & green ferns around perimeter
+  const drawFern = (fx, fy, ang, len, col) => {
+    ctx.save();
+    ctx.translate(fx, fy);
+    ctx.rotate(ang);
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(len*0.45, -len*0.26, len, 0);
+    ctx.quadraticCurveTo(len*0.45, len*0.26, 0, 0);
+    ctx.fill();
+    ctx.restore();
+  };
+  drawFern(46, 118, -0.6, 42, "#9c4b5d");
+  drawFern(54, 120, -1.2, 36, "#b56173");
+  drawFern(W - 60, 122, -2.5, 44, "#9c4b5d");
+  drawFern(W - 66, 118, -1.9, 36, "#58a836");
+  drawFern(28, H - 30, -0.5, 44, "#54aa32");
+  drawFern(W - 34, H - 28, -2.6, 46, "#62b93e");
+
+  // Subtle rounded inner boundary so players clearly feel the playable wall
+  ctx.strokeStyle = "rgba(62, 38, 18, 0.45)";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(8, 8, W - 16, H - 16);
+}
+
+function _tntDrawCrate(x, y, sz, rotDeg){
+  ctx.save();
+  ctx.translate(x + sz/2, y + sz/2);
+  if(rotDeg) ctx.rotate(rotDeg * Math.PI / 180);
+  const hs = sz / 2;
+
+  // 3D crimson TNT base
+  ctx.fillStyle = "#8a1515";
+  rr(-hs, -hs + 2, sz, sz - 1, 4);
+  ctx.fill();
+
+  // Bright red front face
+  const cg = ctx.createLinearGradient(0, -hs, 0, hs);
+  cg.addColorStop(0, "#eb362a");
+  cg.addColorStop(1, "#b81d18");
+  ctx.fillStyle = cg;
+  rr(-hs, -hs, sz, sz - 3, 4);
+  ctx.fill();
+
+  // Dark wood border & cross slats
+  ctx.strokeStyle = "#4d0b0b";
+  ctx.lineWidth = 2;
+  rr(-hs + 1, -hs + 1, sz - 2, sz - 5, 3);
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(255,210,120,0.5)";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(-hs + 5, -hs + 5, sz - 10, sz - 13);
+
+  // Bold yellow 'TNT' text (matches iconic Crash Bash crate)
+  ctx.font = `900 ${Math.max(8, Math.round(sz * 0.34))}px 'Arial Black', Impact, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = "#360707";
+  ctx.strokeText("TNT", 0, -1);
+  ctx.fillStyle = "#ffe042";
+  ctx.fillText("TNT", 0, -1);
 
   ctx.restore();
+}
+
+function _tntDrawWumpa(x, y, sz, tick){
+  const cx = x + sz/2, cy = y + sz/2;
+  const bob = Math.sin(tick * 0.08 + x * 0.05) * 2;
+  // Soft shadow
+  ctx.fillStyle = "rgba(0,0,0,0.28)";
+  ctx.beginPath();
+  ctx.ellipse(cx, y + sz + 1, sz*0.42, sz*0.18, 0, 0, Math.PI*2);
+  ctx.fill();
+
+  // Wumpa fruit body
+  const fg = ctx.createRadialGradient(cx - 3, cy - 3 + bob, 2, cx, cy + bob, sz*0.52);
+  fg.addColorStop(0, "#ffe44d");
+  fg.addColorStop(0.45, "#ff7b1c");
+  fg.addColorStop(1, "#c92519");
+  ctx.fillStyle = fg;
+  ctx.beginPath();
+  ctx.arc(cx, cy + bob, sz * 0.48, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#5c1708";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Green leaf on top
+  ctx.fillStyle = "#3db83d";
+  ctx.beginPath();
+  ctx.ellipse(cx + 3, cy - sz*0.45 + bob, 5, 3, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function _tntDrawHudTop(s, W){
+  // Top-center orange outlined timer (matching IMG_7038.jpeg)
+  const timerStr = s.timer_display || "01:30";
+  const urgent = (s.time_remaining !== undefined ? s.time_remaining : 90) <= 10;
+  ctx.save();
+  ctx.font = "900 34px 'Arial Black', Impact, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = "#3a1400";
+  ctx.strokeText(timerStr, W/2, 34);
+  ctx.fillStyle = urgent && Math.floor((s.tick || 0) / 12) % 2 === 0 ? "#ff3b30" : "#ff8b14";
+  ctx.fillText(timerStr, W/2, 34);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "#ffd95a";
+  ctx.strokeText(timerStr, W/2, 34);
+  ctx.restore();
+
+  // Corner portrait badges with green/red HP bar and '+' icon
+  const players = Object.values(s.players || {}).sort((a, b) => (a.number || 1) - (b.number || 1));
+  const slots = [
+    { x: 90,  y: 34 },
+    { x: 224, y: 34 },
+    { x: W - 224, y: 34 },
+    { x: W - 90,  y: 34 },
+  ];
+
+  players.forEach((p, i) => {
+    const pos = slots[i] || slots[0];
+    const hpFrac = Math.max(0, Math.min(1, (p.hp || 0) / (p.max_hp || 100)));
+    ctx.save();
+    ctx.globalAlpha = p.eliminated ? 0.38 : 1;
+
+    // Mini portrait disc
+    ctx.fillStyle = p.color || "#888";
+    ctx.strokeStyle = "#1b1414";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y - 6, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    const nm = (typeof playerName === "function" ? playerName(p) : (p.name || `P${p.number}`)).slice(0, 2).toUpperCase();
+    ctx.font = "900 11px Arial Black, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#fff";
+    ctx.strokeStyle = "#000";
+    ctx.lineWidth = 2;
+    ctx.strokeText(nm, pos.x, pos.y - 6);
+    ctx.fillText(nm, pos.x, pos.y - 6);
+
+    // HP Bar matching IMG_7038.jpeg (red empty, bright green filled, '+' cross on left)
+    const bw = 78, bh = 11, bx = pos.x - bw/2 + 6, by = pos.y + 15;
+    ctx.fillStyle = "#7a1414";
+    rr(bx, by, bw, bh, 3);
+    ctx.fill();
+    if(hpFrac > 0){
+      ctx.fillStyle = "#52d12c";
+      rr(bx, by, bw * hpFrac, bh, 3);
+      ctx.fill();
+    }
+    ctx.strokeStyle = "#d9f5c6";
+    ctx.lineWidth = 1.5;
+    rr(bx, by, bw, bh, 3);
+    ctx.stroke();
+
+    // Cute green '+' cross badge on the left edge of the HP bar
+    const px = bx - 8, py = by + bh/2;
+    ctx.fillStyle = "#b8f28a";
+    ctx.strokeStyle = "#1d3d0d";
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(px - 2.5, py - 6.5, 5, 13);
+    ctx.fillRect(px - 6.5, py - 2.5, 13, 5);
+    ctx.restore();
+  });
 }
 
 function renderTntBattle(s){
