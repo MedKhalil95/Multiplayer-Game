@@ -1697,81 +1697,290 @@ function drawPlayerLabel(p, overrideY){
   ctx.fillText(label, p.x + pw/2, ey + ph/2);
 }
 
-function renderCrashBash(s){
-  const W=s.arena_w, H=s.arena_h;
-  ctx.fillStyle="#0a0a14"; ctx.fillRect(0,0,W,H);
-  ctx.strokeStyle="#2a2a3d"; ctx.lineWidth=8; ctx.strokeRect(4,4,W-8,H-8);
+// ═══════════════════════════════════════════════════════════ CRASH BASH (BALLISTIX ARENA STYLE)
+const _cbArenaCache = {
+  key: "",
+  canvas: null,
+};
 
-  // Team mode: draw a slim coloured stripe along each team's two wall edges
+function _cbBuildArenaCache(W, H, teamKey){
+  const isCoarse = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(pointer:coarse)").matches;
+  const scale = Math.min(window.devicePixelRatio || 1, isCoarse ? 1.5 : 2);
+  const key = `${W}x${H}|${teamKey}|${scale}`;
+  if(_cbArenaCache.canvas && _cbArenaCache.key === key) return _cbArenaCache.canvas;
+
+  const off = document.createElement("canvas");
+  off.width = Math.max(1, Math.round(W * scale));
+  off.height = Math.max(1, Math.round(H * scale));
+  const octx = off.getContext("2d");
+  octx.scale(scale, scale);
+
+  // Deep industrial outer void
+  const bg = octx.createRadialGradient(W * 0.5, H * 0.45, Math.min(W, H) * 0.12, W * 0.5, H * 0.5, Math.max(W, H) * 0.75);
+  bg.addColorStop(0, "#192229");
+  bg.addColorStop(0.55, "#0d1216");
+  bg.addColorStop(1, "#050709");
+  octx.fillStyle = bg;
+  octx.fillRect(0, 0, W, H);
+
+  const padX = Math.max(36, Math.round(W * 0.085));
+  const padY = Math.max(44, Math.round(H * 0.115));
+  const aw = W - padX * 2;
+  const ah = H - padY * 2;
+
+  // Overhead gantry arch (inspired by reference image)
+  octx.save();
+  octx.strokeStyle = "#3a4247";
+  octx.lineWidth = Math.max(10, Math.round(Math.min(W, H) * 0.026));
+  octx.lineCap = "round";
+  octx.beginPath();
+  octx.moveTo(padX * 0.35, padY * 1.15);
+  octx.quadraticCurveTo(W * 0.5, padY * 0.08, W - padX * 0.35, padY * 1.15);
+  octx.stroke();
+
+  octx.strokeStyle = "#5c686e";
+  octx.lineWidth = 3;
+  octx.beginPath();
+  octx.moveTo(padX * 0.45, padY * 1.1);
+  octx.quadraticCurveTo(W * 0.5, padY * 0.22, W - padX * 0.45, padY * 1.1);
+  octx.stroke();
+
+  // Overhead cyan light bar
+  octx.fillStyle = "#27d7e6";
+  octx.fillRect(W * 0.5 - 34, padY * 0.34, 68, 7);
+  octx.restore();
+
+  // Outer metallic arena casing
+  const frameGrad = octx.createLinearGradient(0, padY - 14, 0, H - padY + 14);
+  frameGrad.addColorStop(0, "#4b555a");
+  frameGrad.addColorStop(0.5, "#2b3236");
+  frameGrad.addColorStop(1, "#1b2124");
+  octx.fillStyle = frameGrad;
+  rr(padX - 14, padY - 14, aw + 28, ah + 28, 22);
+  octx.fill();
+
+  // Glossy ice-steel arena floor
+  const floorGrad = octx.createLinearGradient(0, padY, 0, padY + ah);
+  floorGrad.addColorStop(0, "#b8cbd0");
+  floorGrad.addColorStop(0.45, "#9ab2b8");
+  floorGrad.addColorStop(1, "#728b93");
+  octx.fillStyle = floorGrad;
+  rr(padX, padY, aw, ah, 14);
+  octx.fill();
+
+  // Subtle floor reflection sheen
+  const sheen = octx.createRadialGradient(W * 0.5, padY + ah * 0.42, 20, W * 0.5, padY + ah * 0.42, Math.max(aw, ah) * 0.55);
+  sheen.addColorStop(0, "rgba(235, 252, 255, 0.36)");
+  sheen.addColorStop(1, "rgba(20, 42, 52, 0.14)");
+  octx.fillStyle = sheen;
+  rr(padX, padY, aw, ah, 14);
+  octx.fill();
+
+  // Glowing cyan LED rim tiles along top, bottom, left, right borders
+  const segCount = Math.max(10, Math.round(aw / 38));
+  const segW = (aw - 36) / segCount;
+  const drawRimStrip = (x0, y0, dx, dy, len, thick, horiz) => {
+    for(let i = 0; i < len; i++){
+      const sx = x0 + i * dx;
+      const sy = y0 + i * dy;
+      octx.fillStyle = "#12181c";
+      octx.fillRect(sx, sy, horiz ? segW * 0.72 : thick, horiz ? thick : segW * 0.72);
+      octx.fillStyle = (i % 4 === 0) ? "#8ff6ff" : "#26d0e0";
+      octx.fillRect(sx + 1.5, sy + 1.5, horiz ? Math.max(2, segW * 0.72 - 3) : Math.max(2, thick - 3), horiz ? Math.max(2, thick - 3) : Math.max(2, segW * 0.72 - 3));
+    }
+  };
+  drawRimStrip(padX + 20, padY - 10, segW, 0, segCount, 7, true);
+  drawRimStrip(padX + 20, padY + ah + 3, segW, 0, segCount, 7, true);
+  const vSegCount = Math.max(6, Math.round(ah / 42));
+  const vSegH = (ah - 36) / vSegCount;
+  for(let i = 0; i < vSegCount; i++){
+    const vy = padY + 20 + i * vSegH;
+    octx.fillStyle = "#12181c";
+    octx.fillRect(padX - 10, vy, 7, vSegH * 0.72);
+    octx.fillRect(padX + aw + 3, vy, 7, vSegH * 0.72);
+    octx.fillStyle = (i % 3 === 0) ? "#8ff6ff" : "#26d0e0";
+    octx.fillRect(padX - 8.5, vy + 1.5, 4, Math.max(2, vSegH * 0.72 - 3));
+    octx.fillRect(padX + aw + 4.5, vy + 1.5, 4, Math.max(2, vSegH * 0.72 - 3));
+  }
+
+  // Four corner directional chevrons pointing inward
+  const drawChevron = (cx, cy, angle) => {
+    octx.save();
+    octx.translate(cx, cy);
+    octx.rotate(angle);
+    octx.fillStyle = "rgba(12, 18, 22, 0.78)";
+    for(let k = 0; k < 3; k++){
+      const ox = k * 9 - 9;
+      octx.beginPath();
+      octx.moveTo(ox - 6, -9);
+      octx.lineTo(ox + 5, 0);
+      octx.lineTo(ox - 6, 9);
+      octx.lineTo(ox - 1, 0);
+      octx.closePath();
+      octx.fill();
+    }
+    octx.restore();
+  };
+  drawChevron(padX + 46, padY + 42, Math.PI * 0.25);
+  drawChevron(padX + aw - 46, padY + 42, Math.PI * 0.75);
+  drawChevron(padX + 46, padY + ah - 42, -Math.PI * 0.25);
+  drawChevron(padX + aw - 46, padY + ah - 42, -Math.PI * 0.75);
+
+  // Four corner turbo pods matching the reference frame
+  const podR = Math.max(24, Math.round(Math.min(W, H) * 0.068));
+  const corners = [
+    [padX - 6, padY - 6],
+    [W - padX + 6, padY - 6],
+    [padX - 6, H - padY + 6],
+    [W - padX + 6, H - padY + 6],
+  ];
+  for(const [px, py] of corners){
+    octx.save();
+    octx.beginPath();
+    octx.arc(px, py, podR, 0, Math.PI * 2);
+    octx.fillStyle = "#2b3237";
+    octx.fill();
+    octx.lineWidth = 3;
+    octx.strokeStyle = "#5b676e";
+    octx.stroke();
+
+    octx.beginPath();
+    octx.arc(px, py, podR * 0.62, 0, Math.PI * 2);
+    octx.fillStyle = "#11161a";
+    octx.fill();
+    octx.lineWidth = 2;
+    octx.strokeStyle = "#28d2e2";
+    octx.stroke();
+    octx.restore();
+  }
+
+  _cbArenaCache.key = key;
+  _cbArenaCache.canvas = off;
+  return off;
+}
+
+function renderCrashBash(s){
+  const W = s.arena_w || 800, H = s.arena_h || 600;
+  const teamKey = s.team_mode ? "team" : "solo";
+  const cached = _cbBuildArenaCache(W, H, teamKey);
+  ctx.drawImage(cached, 0, 0, W, H);
+
+  // Team mode wall accents
   if(s.team_mode && s.teams){
     const TEAM_COLORS = {A:"#E05050", B:"#5080E0"};
-    for(const [tid, team] of Object.entries(s.teams)){
+    for(const [tid] of Object.entries(s.teams)){
       const tc = TEAM_COLORS[tid] || "#888";
       ctx.save();
-      ctx.globalAlpha = 0.18;
-      ctx.fillStyle   = tc;
-      const stripe = 4;
+      ctx.globalAlpha = 0.24;
+      ctx.fillStyle = tc;
+      const stripe = 6;
       if(tid === "A"){
-        ctx.fillRect(0, 0, W, stripe);        // top wall stripe
-        ctx.fillRect(0, 0, stripe, H);        // left wall stripe
+        ctx.fillRect(0, 0, W, stripe);
+        ctx.fillRect(0, 0, stripe, H);
       } else {
-        ctx.fillRect(0, H-stripe, W, stripe); // bottom wall stripe
-        ctx.fillRect(W-stripe, 0, stripe, H); // right wall stripe
+        ctx.fillRect(0, H - stripe, W, stripe);
+        ctx.fillRect(W - stripe, 0, stripe, H);
       }
       ctx.restore();
     }
   }
 
-  for(const[pid,g] of Object.entries(s.goals||{})){
-    const[gx,gy,gw,gh]=g.rect;
-    ctx.fillStyle=g.color+"44"; ctx.fillRect(gx,gy,gw,gh);
-    ctx.strokeStyle=g.color; ctx.lineWidth=3; ctx.strokeRect(gx,gy,gw,gh);
+  // Goal zones styled as glowing energy strips
+  for(const [, g] of Object.entries(s.goals || {})){
+    const [gx, gy, gw, gh] = g.rect;
+    ctx.save();
+    ctx.fillStyle = (g.color || "#26d0e0") + "38";
+    rr(gx, gy, gw, gh, 6);
+    ctx.fill();
+    ctx.strokeStyle = g.color || "#26d0e0";
+    ctx.lineWidth = 2.5;
+    rr(gx, gy, gw, gh, 6);
+    ctx.stroke();
+    ctx.restore();
   }
 
-  for(const[pid,p] of Object.entries(s.players)){
+  // Players / bumpers
+  const compactHud = W < 540;
+  for(const [pid, p] of Object.entries(s.players || {})){
     const pw = p.w || p.size;
     const ph = p.h || p.size;
-    ctx.globalAlpha = p.eliminated ? 0.22 : 1;
-    ctx.fillStyle   = p.color;
-    rr(p.x,p.y,pw,ph,5); ctx.fill();
+    const cx = p.x + pw / 2;
+    const cy = p.y + ph / 2;
+
+    ctx.save();
+    ctx.globalAlpha = p.eliminated ? 0.24 : 1;
+
+    // Metallic pod shell
+    ctx.fillStyle = "#22292e";
+    rr(p.x - 2, p.y - 2, pw + 4, ph + 4, 9);
+    ctx.fill();
+
+    // Player color core
+    ctx.fillStyle = p.color;
+    rr(p.x, p.y, pw, ph, 7);
+    ctx.fill();
+
     if(p.skin && p.skin !== "classic" && !p.eliminated){
-      drawSkinCharacter(p.skin, p.color, p.x + pw/2, p.y + ph/2 + 6, 0.56, {
-        tick: S.lastState?.tick || 0, facing: p.side === "right" ? "left" : "right", showSpring: false,
+      drawSkinCharacter(p.skin, p.color, cx, cy + 5, compactHud ? 0.46 : 0.56, {
+        tick: S.lastState?.tick || 0,
+        facing: p.side === "right" ? "left" : "right",
+        showSpring: false,
       });
     }
-    if(pid===S.playerId){
-      ctx.strokeStyle="#fff"; ctx.lineWidth=2.5; rr(p.x,p.y,pw,ph,5); ctx.stroke();
+
+    if(pid === S.playerId){
+      ctx.strokeStyle = "#8ff6ff";
+      ctx.lineWidth = 2.5;
+      rr(p.x - 1, p.y - 1, pw + 2, ph + 2, 8);
+      ctx.stroke();
     }
-    ctx.globalAlpha=p.eliminated?0.3:1;
+
     drawPlayerLabel(p);
-    ctx.fillStyle="#fff"; ctx.font="11px sans-serif";
-    ctx.textAlign="center"; ctx.textBaseline="middle";
+
+    // Score / OUT badge in amber-gold like the reference HUD pods
     const scoreVal = p.eliminated ? "OUT" : p.score;
-    const gap = 10;
-    if(p.side === "top"){
-      ctx.fillText(scoreVal, p.x+pw/2, p.y - gap);
-    } else if(p.side === "bottom"){
-      ctx.fillText(scoreVal, p.x+pw/2, p.y + ph + gap);
-    } else if(p.side === "left"){
-      ctx.textAlign = "right";
-      ctx.fillText(scoreVal, p.x - gap, p.y + ph/2);
-    } else {
-      ctx.textAlign = "left";
-      ctx.fillText(scoreVal, p.x + pw + gap, p.y + ph/2);
-    }
-    ctx.textAlign="center"; ctx.textBaseline="alphabetic";
-    ctx.globalAlpha=1;
+    const gap = compactHud ? 12 : 14;
+    ctx.font = `900 ${compactHud ? 11 : 13}px 'Arial Black', Impact, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#181204";
+    const drawBadge = (bx, by) => {
+      ctx.strokeText(String(scoreVal), bx, by);
+      ctx.fillStyle = p.eliminated ? "#ff6b6b" : "#ffbe2e";
+      ctx.fillText(String(scoreVal), bx, by);
+    };
+    if(p.side === "top") drawBadge(cx, Math.max(12, p.y - gap));
+    else if(p.side === "bottom") drawBadge(cx, Math.min(H - 12, p.y + ph + gap));
+    else if(p.side === "left") drawBadge(Math.max(18, p.x - gap - 6), cy);
+    else drawBadge(Math.min(W - 18, p.x + pw + gap + 6), cy);
+
+    ctx.restore();
   }
 
-  for(const b of s.balls||[]){
-    const cx=b.x+b.size/2, cy=b.y+b.size/2;
-    ctx.beginPath(); ctx.arc(cx,cy,b.size/2,0,Math.PI*2);
-    ctx.fillStyle="#e0e0e0"; ctx.fill();
-    ctx.beginPath(); ctx.arc(cx-b.size*.15,cy-b.size*.15,b.size*.17,0,Math.PI*2);
-    ctx.fillStyle="#bbb"; ctx.fill();
+  // Balls with subtle specular highlight
+  for(const b of s.balls || []){
+    const cx = b.x + b.size / 2, cy = b.y + b.size / 2, r = b.size / 2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy + 2, r, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0,0,0,0.28)";
+    ctx.fill();
+
+    const grad = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.35, r * 0.1, cx, cy, r);
+    grad.addColorStop(0, "#ffffff");
+    grad.addColorStop(0.55, "#d8e6ea");
+    grad.addColorStop(1, "#6f8892");
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "#223038";
+    ctx.stroke();
+    ctx.restore();
   }
 }
-
 
 // ═══════════════════════════════════════════════════════════ TNT BATTLE (JUNGLE BASH STYLE)
 function _tntDrawJungleArena(W, H){
