@@ -55,7 +55,8 @@ DEFAULT_COLORS       = ["#D93838", "#3B4FE0", "#2EA043", "#D4A926"]
 DEFAULT_SKINS        = ["bandicoot", "doctor", "koala", "dino"]
 TEAM_COLORS          = {"A": "#E05050", "B": "#5080E0"}
 
-
+ARROW_TURN_INTERVAL_TICKS = 2 * 60  # 2 seconds at 60 ticks per second
+ARROW_DIRECTION_CYCLE = ("left", "up", "right", "down")
 def _tile_center(col: int, row: int) -> tuple[float, float]:
     return (
         GRID_X + (col + 0.5) * TILE_SIZE,
@@ -164,6 +165,15 @@ class PogoArrow:
         self.col       = col
         self.row       = row
         self.direction = direction
+        self.direction_ticks = ARROW_TURN_INTERVAL_TICKS
+
+    def update_direction(self):
+        self.direction_ticks -= 1
+        if self.direction_ticks <= 0:
+            current_index = ARROW_DIRECTION_CYCLE.index(self.direction)
+            next_index = (current_index + 1) % len(ARROW_DIRECTION_CYCLE)
+            self.direction = ARROW_DIRECTION_CYCLE[next_index]
+            self.direction_ticks = ARROW_TURN_INTERVAL_TICKS
 
     def to_dict(self) -> dict:
         return {
@@ -172,8 +182,6 @@ class PogoArrow:
             "row":       self.row,
             "direction": self.direction,
         }
-
-
 # ── main game class ───────────────────────────────────────────────────
 
 class PogoPainterGame(BaseHeadlessGame):
@@ -491,7 +499,8 @@ class PogoPainterGame(BaseHeadlessGame):
         if self._crate_spawn_cd <= 0:
             self._spawn_crate()
             self._crate_spawn_cd = random.randint(self._crate_spawn_lo, self._crate_spawn_hi)
-
+        for arrow in self.arrows:
+            arrow.update_direction()
         self._arrow_spawn_cd -= 1
         if self._arrow_spawn_cd <= 0:
             self._spawn_arrow()
