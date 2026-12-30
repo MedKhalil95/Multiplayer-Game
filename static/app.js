@@ -73,9 +73,11 @@ function rndId(){ return Math.random().toString(36).slice(2,10); }
 // ── Flexible Player Skin Registry (easy to extend with new skins) ────
 const PLAYER_SKINS = [
   { id: "bandicoot", label: "🦊 Bandicoot", head: "#e87b35" },
-  { id: "doctor",    label: "🧪 Doctor N",  head: "#f2dc5d" },
+  { id: "dingodile", label: "🐊 Dingodile", head: "#d97724" },
+  { id: "doctor",    label: "🧪 Doctor",    head: "#f2dc5d" },
+  { id: "crash",     label: "🌀 Crash",     head: "#f06a24" },
   { id: "koala",     label: "🐨 Koala",     head: "#8d9296" },
-  { id: "dino",      label: "🐊 Dino",      head: "#c47a44" },
+  { id: "dino",      label: "🦖 Dino",      head: "#c47a44" },
   { id: "classic",   label: "⬛ Classic",   head: "#cccccc" },
 ];
 const LOCAL_DEFAULT_SKINS = ["bandicoot", "doctor", "koala", "dino"];
@@ -99,6 +101,7 @@ function selectSkin(skinId){
   S.selectedSkin = skinId;
   initSkinPicker("createSkinPicker");
   initSkinPicker("joinSkinPicker");
+  syncRoomStyle(S.selectedColor || COLOR_PALETTE[0], skinId);
 }
 
 /**
@@ -163,6 +166,22 @@ function drawSkinCharacter(skinId, color, cx, bodyY, scale, opts){
     ctx.arc(-10, -24, 5, 0, Math.PI * 2);
     ctx.arc(10, -24, 5, 0, Math.PI * 2);
     ctx.fill(); ctx.stroke();
+  } else if(skinId === "dingodile"){
+    ctx.fillStyle = "#c9661e";
+    ctx.beginPath();
+    ctx.moveTo(6, -19); ctx.lineTo(18, -15); ctx.lineTo(6, -11);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#f2c14e";
+    ctx.beginPath(); ctx.arc(-6, -24, 3.5, 0, Math.PI * 2); ctx.fill();
+  } else if(skinId === "crash"){
+    ctx.fillStyle = "#ff7b1c";
+    for(let i = -2; i <= 2; i++){
+      ctx.beginPath();
+      ctx.moveTo(i * 4 - 2.5, -24);
+      ctx.lineTo(i * 4, -36 - (2 - Math.abs(i)) * 2);
+      ctx.lineTo(i * 4 + 2.5, -24);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
   } else if(skinId === "dino"){
     ctx.fillStyle = "#e5a38d";
     ctx.beginPath();
@@ -329,11 +348,23 @@ function _renderSwatches(containerId, selected){
 
 function pickColor(hex, containerId){
   S.selectedColor = hex;
-  // sync both pickers to match
   _renderSwatches("createColorSwatches", hex);
   _renderSwatches("joinColorSwatches",   hex);
   localStorage.setItem("playerColor", hex);
+  syncRoomStyle(hex, S.selectedSkin || getSelectedSkin());
 }
+
+async function syncRoomStyle(color, skin){
+  if(!S.roomId || !S.playerId) return;
+  try{
+    await fetch(`/api/rooms/${S.roomId}/style`,{
+      method:"POST",
+      headers:{"Content-Type":"application/json","X-Player-Id":S.playerId},
+      body: JSON.stringify({player_id: S.playerId, player_color: color, player_skin: skin}),
+    });
+  }catch(_){}
+}
+
 
 // ═══════════════════════════════════════════════════════════ SLOT CONFIG
 // slotTypes[i] = "human" | "bot" | "empty"  for i = 0..3
@@ -615,7 +646,6 @@ async function joinRoom(roomId, nameOverride){
       headers:{"Content-Type":"application/json","X-Player-Id":S.playerId},
       body: JSON.stringify({player_name:name, player_id:S.playerId,
                             player_color: S.selectedColor || COLOR_PALETTE[0],
-        player_skin:  S.selectedSkin  || getSelectedSkin(),
                             player_skin:  S.selectedSkin  || getSelectedSkin(),
                             preferred_slot: S.preferredSlot || null}),
     });
@@ -685,6 +715,20 @@ function enterRoom(roomId, alreadyPlaying){
 }
 
 // ═══════════════════════════════════════════════════════════ WAITING ROOM
+function renderWaitStyleBar(){
+  const host = document.getElementById("waitStyleBar");
+  if(!host) return;
+  const curColor = S.selectedColor || COLOR_PALETTE[0];
+  const curSkin  = S.selectedSkin  || getSelectedSkin();
+  const swatches = COLOR_PALETTE.map(c =>
+    `<span class="lpr-swatch${c===curColor?" sel":""}" style="background:${c}" onclick="pickColor('${c}','waitStyleBar');renderWaitStyleBar()"></span>`
+  ).join("");
+  const skins = PLAYER_SKINS.map(sk =>
+    `<button type="button" class="lpr-skin-btn${sk.id===curSkin?" sel":""}" onclick="selectSkin('${sk.id}');renderWaitStyleBar()">${sk.label}</button>`
+  ).join("");
+  host.innerHTML = `<div style="font-size:.75rem;color:var(--muted);margin-bottom:6px">Your Color &amp; Skin (live sync)</div><div class="lpr-swatches" style="margin-bottom:6px">${swatches}</div><div class="lpr-skins">${skins}</div>`;
+}
+
 function renderWaitSlots(slots){
   const c = document.getElementById("waitSlots");
   if(!slots.length){ c.innerHTML = '<div class="notice">Connecting…</div>'; return; }
@@ -2691,6 +2735,7 @@ const _savedColor = localStorage.getItem("playerColor") || COLOR_PALETTE[0];
 S.selectedColor = _savedColor;
 initColorPicker("createColorSwatches", "playerColor");
 initColorPicker("joinColorSwatches",   "playerColor");
+initSkinPicker("joinSkinPicker");
 
 // ═══════════════════════════════════════════════════════════ RESUME SAVED GAME
 // Rather than silently auto-rejoining on load (which could yank the player
@@ -2870,13 +2915,18 @@ let _localPlayerColors = [...LOCAL_DEFAULT_COLORS];
       saved.forEach((p, i) => {
         if (p.name)  _localPlayerNames[i]  = p.name;
         if (p.color) _localPlayerColors[i] = p.color;
+        if (p.skin)  _localPlayerSkins[i]  = p.skin;
       });
     }
   } catch(_) {}
 })();
 
 function _saveLocalProfiles() {
-  const data = _localPlayerNames.map((name, i) => ({ name, color: _localPlayerColors[i] }));
+  const data = _localPlayerNames.map((name, i) => ({
+    name,
+    color: _localPlayerColors[i],
+    skin:  _localPlayerSkins[i] || LOCAL_DEFAULT_SKINS[i % LOCAL_DEFAULT_SKINS.length],
+  }));
   localStorage.setItem("localPlayerProfiles", JSON.stringify(data));
 }
 
@@ -2996,10 +3046,14 @@ function renderLocalLobby() {
   }
   // Bot slots
   for (let i = 0; i < _localBots; i++) {
+    const botSkin = _localBotSkins[i] || "auto";
+    const botSkinBtns = `<button type="button" class="lpr-skin-btn${botSkin==="auto"?" sel":""}" onclick="setLocalBotSkin(${i},'auto')">🎲 Auto</button>` +
+      PLAYER_SKINS.map(sk => `<button type="button" class="lpr-skin-btn${sk.id===botSkin?" sel":""}" onclick="setLocalBotSkin(${i},'${sk.id}')">${sk.label}</button>`).join("");
     html += `<div class="local-player-row bot-row">
       <div class="lpr-num">🤖</div>
       <div class="lpr-info">
         <div class="lpr-name">Bot ${i + 1}</div>
+        <div class="lpr-skins">${botSkinBtns}</div>
         <div class="lpr-keys">Controlled by AI</div>
       </div>
     </div>`;
@@ -3012,6 +3066,13 @@ function renderLocalLobby() {
 function setLocalPlayerName(i, val) {
   _localPlayerNames[i] = val.trim() || `Player ${i + 1}`;
   _saveLocalProfiles();
+}
+
+
+let _localBotSkins = [];
+function setLocalBotSkin(i, skinId) {
+  _localBotSkins[i] = skinId;
+  renderLocalLobby();
 }
 
 function setLocalPlayerSkin(i, skinId) {
@@ -3069,9 +3130,10 @@ async function startLocalGame() {
 
   const names  = _localPlayerNames.slice(0, _localHumans).map((n, i) => n.trim() || `Player ${i + 1}`);
   const colors = _localPlayerColors.slice(0, _localHumans);
+  const skins  = Array.from({length: _localHumans}, (_, i) => _localPlayerSkins[i] || LOCAL_DEFAULT_SKINS[i % LOCAL_DEFAULT_SKINS.length]);
 
   try {
-    await LocalMode.start(_localGameType, _localHumans, _localBots, diff, names, colors, _localTeamMode);
+    await LocalMode.start(_localGameType, _localHumans, _localBots, diff, names, colors, _localTeamMode, skins);
   } catch(e) {
     document.getElementById('localError').textContent = e.message || 'Failed to start.';
   } finally {

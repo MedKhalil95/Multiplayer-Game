@@ -1125,6 +1125,16 @@ hr{border:none;border-top:1px solid var(--border);width:100%;margin:18px 0}
     <div class="section">
       <label>Your color</label>
       <div class="color-swatches" id="createColorSwatches"></div>
+      <label style="margin-top:10px">YOUR SKIN</label>
+      <div class="skin-picker" id="createSkinPicker">
+        <button type="button" class="skin-chip sel" data-skin="bandicoot" onclick="selectSkin('bandicoot')">🦊 Bandicoot</button>
+        <button type="button" class="skin-chip" data-skin="dingodile" onclick="selectSkin('dingodile')">🐊 Dingodile</button>
+        <button type="button" class="skin-chip" data-skin="doctor" onclick="selectSkin('doctor')">🧪 Doctor</button>
+        <button type="button" class="skin-chip" data-skin="crash" onclick="selectSkin('crash')">🌀 Crash</button>
+        <button type="button" class="skin-chip" data-skin="koala" onclick="selectSkin('koala')">🐨 Koala</button>
+        <button type="button" class="skin-chip" data-skin="dino" onclick="selectSkin('dino')">🦖 Dino</button>
+        <button type="button" class="skin-chip" data-skin="classic" onclick="selectSkin('classic')">⬛ Classic</button>
+      </div>
     </div>
 
     <div class="section">
@@ -1187,6 +1197,16 @@ hr{border:none;border-top:1px solid var(--border);width:100%;margin:18px 0}
     <div class="section">
       <label>Your color</label>
       <div class="color-swatches" id="joinColorSwatches"></div>
+      <label style="margin-top:10px">YOUR SKIN</label>
+      <div class="skin-picker" id="joinSkinPicker">
+        <button type="button" class="skin-chip sel" data-skin="bandicoot" onclick="selectSkin('bandicoot')">🦊 Bandicoot</button>
+        <button type="button" class="skin-chip" data-skin="dingodile" onclick="selectSkin('dingodile')">🐊 Dingodile</button>
+        <button type="button" class="skin-chip" data-skin="doctor" onclick="selectSkin('doctor')">🧪 Doctor</button>
+        <button type="button" class="skin-chip" data-skin="crash" onclick="selectSkin('crash')">🌀 Crash</button>
+        <button type="button" class="skin-chip" data-skin="koala" onclick="selectSkin('koala')">🐨 Koala</button>
+        <button type="button" class="skin-chip" data-skin="dino" onclick="selectSkin('dino')">🦖 Dino</button>
+        <button type="button" class="skin-chip" data-skin="classic" onclick="selectSkin('classic')">⬛ Classic</button>
+      </div>
     </div>
     <div class="section">
       <label>Room code</label>
@@ -1314,6 +1334,7 @@ hr{border:none;border-top:1px solid var(--border);width:100%;margin:18px 0}
     </div>
 
     <div class="wait-slots" id="waitSlots"></div>
+      <div id="waitStyleBar" style="margin:10px 0 14px"></div>
 
     <div class="notice" id="waitStatus" style="text-align:center;margin-bottom:10px"></div>
     <div class="countdown" id="countdownEl" style="display:none"></div>

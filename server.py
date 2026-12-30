@@ -75,6 +75,21 @@ def _pick_bot_name(exclude: set = None) -> str:
     return _random.choice(available)
 
 DEFAULT_SKINS = ["bandicoot", "doctor", "koala", "dino"]
+SKIN_CATALOG = [
+    {"id": "bandicoot", "label": "Bandicoot", "head": "#e87b35"},
+    {"id": "dingodile", "label": "Dingodile", "head": "#d97724"},
+    {"id": "doctor",    "label": "Doctor",    "head": "#f2dc5d"},
+    {"id": "crash",     "label": "Crash",     "head": "#f06a24"},
+    {"id": "koala",     "label": "Koala",     "head": "#8d9296"},
+    {"id": "dino",      "label": "Dino",      "head": "#c47a44"},
+    {"id": "classic",   "label": "Classic",   "head": "#cccccc"},
+]
+VALID_SKINS = {s["id"] for s in SKIN_CATALOG}
+
+def _sanitize_skin(skin: Optional[str], fallback: str) -> str:
+    if skin and skin in VALID_SKINS:
+        return skin
+    return fallback if fallback in VALID_SKINS else "bandicoot"
 
 class RoomState:
     """
@@ -113,7 +128,7 @@ class RoomState:
 
         # {pid: {name, ready, number, is_bot, color}}
         chosen_color = host_color if host_color else PLAYER_COLOR_PALETTE[0]
-        chosen_skin = host_skin if host_skin else DEFAULT_SKINS[0]
+        chosen_skin = _sanitize_skin(host_skin, DEFAULT_SKINS[0])
         self.players: dict[str, dict] = {
             host_id: {"name": host_name, "ready": False,
                       "number": 1, "is_bot": False, "color": chosen_color,
@@ -244,7 +259,8 @@ class RoomState:
                 p = self.players[pid]
                 slots.append({"slot": slot_number, "pid": pid, "name": p["name"],
                                "ready": p["ready"], "is_bot": False, "filled": True,
-                               "team": team_label})
+                               "team": team_label, "color": p.get("color"),
+                               "skin": p.get("skin", "bandicoot")})
             elif slot_number in human_slots_taken:
                 # Should not happen, but guard anyway
                 slots.append({"slot": slot_number, "filled": False, "is_bot": False,
@@ -370,9 +386,10 @@ def _start_game(room: RoomState):
     taken       = room.taken_colors()
     bot_palette = [c for c in PLAYER_COLOR_PALETTE if c not in taken]
     color_map   = {pid: room.players[pid]["color"] for pid in human_ids}
-    skin_map    = {pid: room.players[pid].get("skin") or DEFAULT_SKINS[(room.players[pid]["number"] - 1) % len(DEFAULT_SKINS)] for pid in human_ids}
+    skin_map    = {pid: _sanitize_skin(room.players[pid].get("skin"), DEFAULT_SKINS[(room.players[pid]["number"] - 1) % len(DEFAULT_SKINS)]) for pid in human_ids}
     for i, bid in enumerate(bot_ids):
-        skin_map[bid]  = DEFAULT_SKINS[(len(human_ids) + i) % len(DEFAULT_SKINS)]
+        _bot_pool = [s["id"] for s in SKIN_CATALOG if s["id"] != "classic"] or DEFAULT_SKINS
+        skin_map[bid]  = _bot_pool[(len(human_ids) + i) % len(_bot_pool)]
         color_map[bid] = (bot_palette[i % len(bot_palette)] if bot_palette
                           else PLAYER_COLOR_PALETTE[i % len(PLAYER_COLOR_PALETTE)])
 
@@ -576,7 +593,7 @@ def join_room(room_id: str, body: JoinBody,
     else:
         join_color = next((c for c in PLAYER_COLOR_PALETTE if c not in taken),
                           PLAYER_COLOR_PALETTE[number % len(PLAYER_COLOR_PALETTE)])
-    join_skin = body.player_skin if body.player_skin else DEFAULT_SKINS[(number - 1) % len(DEFAULT_SKINS)]
+    join_skin = _sanitize_skin(body.player_skin, DEFAULT_SKINS[(number - 1) % len(DEFAULT_SKINS)])
     room.players[player_id] = {"name": body.player_name, "ready": False,
                                 "number": number, "is_bot": False,
                                 "color": join_color, "skin": join_skin}
@@ -696,6 +713,49 @@ def rematch(room_id: str,
 
     return {"status": "waiting", "slots": room.slots_dict()}
 
+
+
+
+class UpdateStyleBody(BaseModel):
+    player_id:    Optional[str] = None
+    player_color: Optional[str] = None
+    player_skin:  Optional[str] = None
+
+
+@app.post("/api/rooms/{room_id}/style")
+def update_room_style(room_id: str, body: UpdateStyleBody,
+                      x_player_id: Optional[str] = Header(default=None)):
+    pid = body.player_id or x_player_id
+    with rooms_lock:
+        room = rooms.get(room_id)
+        if not room:
+            raise HTTPException(404, "Room not found")
+        if not pid or pid not in room.players:
+            raise HTTPException(404, "Player not in room")
+        player = room.players[pid]
+        if body.player_color:
+            player["color"] = body.player_color
+        if body.player_skin:
+            player["skin"] = _sanitize_skin(body.player_skin, player.get("skin", "bandicoot"))
+        if room.game is not None:
+            if body.player_color and hasattr(room.game, "players") and pid in room.game.players:
+                gp = room.game.players[pid]
+                if hasattr(gp, "color"):
+                    gp.color = body.player_color
+            if body.player_skin:
+                if hasattr(room.game, "_skins") and isinstance(room.game._skins, dict):
+                    room.game._skins[pid] = player["skin"]
+                if hasattr(room.game, "players") and pid in room.game.players:
+                    gp = room.game.players[pid]
+                    if hasattr(gp, "skin"):
+                        gp.skin = player["skin"]
+        slots = room.slots_dict()
+        players_meta = {
+            k: {"name": v["name"], "color": v["color"], "skin": v.get("skin", "bandicoot"), "is_bot": v["is_bot"]}
+            for k, v in room.players.items()
+        }
+    room.broadcast({"type": "style_update", "slots": slots, "players": players_meta})
+    return {"ok": True, "color": player["color"], "skin": player["skin"], "slots": slots}
 
 
 @app.post("/api/rooms/{room_id}/pick_slot")
