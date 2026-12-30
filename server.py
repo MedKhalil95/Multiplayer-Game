@@ -491,6 +491,11 @@ def _pid(header: Optional[str], body: Optional[str]) -> str:
 #  Routes
 # ─────────────────────────────────────────────────────────────────────
 
+@app.get("/health")
+def health_check():
+    return {"status": "ok"}
+
+
 @app.get("/api/rooms")
 def list_rooms():
     with rooms_lock:
