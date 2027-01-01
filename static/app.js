@@ -73,13 +73,23 @@ function rndId(){ return Math.random().toString(36).slice(2,10); }
 // ── Flexible Player Skin Registry (easy to extend with new skins) ────
 const PLAYER_SKINS = [
   { id: "bandicoot", label: "🦊 Bandicoot", head: "#e87b35" },
-  { id: "dingodile", label: "🐊 Dingodile", head: "#d97724" },
-  { id: "doctor",    label: "🧪 Doctor",    head: "#f2dc5d" },
-  { id: "crash",     label: "🌀 Crash",     head: "#f06a24" },
-  { id: "koala",     label: "🐨 Koala",     head: "#8d9296" },
-  { id: "dino",      label: "🦖 Dino",      head: "#c47a44" },
-  { id: "classic",   label: "⬛ Classic",   head: "#cccccc" },
+  { id: "crash",     "label": "🌀 Crash",     head: "#f06a24" },
+  { id: "coco",      "label": "💻 Coco",      head: "#f5b041" },
+  { id: "dingodile", "label": "🐊 Dingodile", head: "#d97724" },
+  { id: "doctor",    "label": "🧪 Doctor",    head: "#f2dc5d" },
+  { id: "cortex",    "label": "🧠 Cortex",    head: "#f5d76e" },
+  { id: "ngin",      "label": "💣 N. Gin",    head: "#9aa5b1" },
+  { id: "tiny",      "label": "🐯 Tiny",      head: "#b85d2b" },
+  { id: "koala",     "label": "🐨 Koala",     head: "#8d9296" },
+  { id: "polar",     "label": "🐻‍❄️ Polar",     head: "#eef5f9" },
+  { id: "dino",      "label": "🦖 Dino",      head: "#c47a44" },
+  { id: "classic",   "label": "⬛ Classic",   head: "#cccccc" },
 ];
+const BOT_NAME_SKIN_MAP = {
+  "cortex": "cortex", "crash": "crash", "coco": "coco",
+  "dingodile": "dingodile", "brio": "doctor", "ngin": "ngin",
+  "n. gin": "ngin", "tiny": "tiny", "polar": "polar", "cong": "koala",
+};
 const LOCAL_DEFAULT_SKINS = ["bandicoot", "doctor", "koala", "dino"];
 
 function getSelectedSkin(){
@@ -182,6 +192,25 @@ function drawSkinCharacter(skinId, color, cx, bodyY, scale, opts){
       ctx.lineTo(i * 4 + 2.5, -24);
       ctx.closePath(); ctx.fill(); ctx.stroke();
     }
+  } else if(skinId === "coco"){
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath(); ctx.arc(0, -25, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if(skinId === "cortex"){
+    ctx.fillStyle = "#f5d76e";
+    ctx.beginPath(); ctx.roundRect(-12, -34, 24, 15, 5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#d93838";
+    ctx.beginPath(); ctx.arc(0, -27, 2.5, 0, Math.PI * 2); ctx.fill();
+  } else if(skinId === "ngin"){
+    ctx.fillStyle = "#52606d";
+    ctx.beginPath(); ctx.arc(10, -22, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#ef4444";
+    ctx.beginPath(); ctx.arc(11, -22, 1.8, 0, Math.PI * 2); ctx.fill();
+  } else if(skinId === "tiny"){
+    ctx.fillStyle = "#1f2937";
+    ctx.fillRect(-10, -26, 4, 9); ctx.fillRect(6, -26, 4, 9);
+  } else if(skinId === "polar"){
+    ctx.fillStyle = "#eef5f9";
+    ctx.beginPath(); ctx.arc(-9, -25, 4.5, 0, Math.PI * 2); ctx.arc(9, -25, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   } else if(skinId === "dino"){
     ctx.fillStyle = "#e5a38d";
     ctx.beginPath();
@@ -3047,7 +3076,7 @@ function renderLocalLobby() {
   // Bot slots
   for (let i = 0; i < _localBots; i++) {
     const botSkin = _localBotSkins[i] || "auto";
-    const botSkinBtns = `<button type="button" class="lpr-skin-btn${botSkin==="auto"?" sel":""}" onclick="setLocalBotSkin(${i},'auto')">🎲 Auto</button>` +
+    const botSkinBtns = `<button type="button" class="lpr-skin-btn${botSkin==="auto"?" sel":""}" onclick="setLocalBotSkin(${i},'auto')">🎲 Auto (Match Name)</button>` +
       PLAYER_SKINS.map(sk => `<button type="button" class="lpr-skin-btn${sk.id===botSkin?" sel":""}" onclick="setLocalBotSkin(${i},'${sk.id}')">${sk.label}</button>`).join("");
     html += `<div class="local-player-row bot-row">
       <div class="lpr-num">🤖</div>

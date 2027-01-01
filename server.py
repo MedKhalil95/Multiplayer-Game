@@ -77,13 +77,30 @@ def _pick_bot_name(exclude: set = None) -> str:
 DEFAULT_SKINS = ["bandicoot", "doctor", "koala", "dino"]
 SKIN_CATALOG = [
     {"id": "bandicoot", "label": "Bandicoot", "head": "#e87b35"},
+    {"id": "crash",     "label": "Crash",     "head": "#f06a24"},
+    {"id": "coco",      "label": "Coco",      "head": "#f5b041"},
     {"id": "dingodile", "label": "Dingodile", "head": "#d97724"},
     {"id": "doctor",    "label": "Doctor",    "head": "#f2dc5d"},
-    {"id": "crash",     "label": "Crash",     "head": "#f06a24"},
+    {"id": "cortex",    "label": "Cortex",    "head": "#f5d76e"},
+    {"id": "ngin",      "label": "N. Gin",    "head": "#9aa5b1"},
+    {"id": "tiny",      "label": "Tiny",      "head": "#b85d2b"},
     {"id": "koala",     "label": "Koala",     "head": "#8d9296"},
+    {"id": "polar",     "label": "Polar",     "head": "#eef5f9"},
     {"id": "dino",      "label": "Dino",      "head": "#c47a44"},
     {"id": "classic",   "label": "Classic",   "head": "#cccccc"},
 ]
+BOT_NAME_SKIN_MAP = {
+    "cortex":    "cortex",
+    "crash":     "crash",
+    "coco":      "coco",
+    "dingodile": "dingodile",
+    "brio":      "doctor",
+    "ngin":      "ngin",
+    "n. gin":    "ngin",
+    "tiny":      "tiny",
+    "polar":     "polar",
+    "cong":      "koala",
+}
 VALID_SKINS = {s["id"] for s in SKIN_CATALOG}
 
 def _sanitize_skin(skin: Optional[str], fallback: str) -> str:
@@ -389,7 +406,8 @@ def _start_game(room: RoomState):
     skin_map    = {pid: _sanitize_skin(room.players[pid].get("skin"), DEFAULT_SKINS[(room.players[pid]["number"] - 1) % len(DEFAULT_SKINS)]) for pid in human_ids}
     for i, bid in enumerate(bot_ids):
         _bot_pool = [s["id"] for s in SKIN_CATALOG if s["id"] != "classic"] or DEFAULT_SKINS
-        skin_map[bid]  = _bot_pool[(len(human_ids) + i) % len(_bot_pool)]
+        _bname = (room.name_map.get(bid) or "").strip().lower() if hasattr(room, "name_map") and isinstance(room.name_map, dict) else ""
+        skin_map[bid]  = BOT_NAME_SKIN_MAP.get(_bname) or _bot_pool[(len(human_ids) + i) % len(_bot_pool)]
         color_map[bid] = (bot_palette[i % len(bot_palette)] if bot_palette
                           else PLAYER_COLOR_PALETTE[i % len(PLAYER_COLOR_PALETTE)])
 
